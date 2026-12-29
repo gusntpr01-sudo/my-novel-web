@@ -1,0 +1,2487 @@
+<!DOCTYPE html>
+<html lang="th" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>คลังนิยายส่วนตัว — Private Novel Library &amp; Reader</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=Noto+Sans+Thai:wght@300;400;500;600;700&family=Noto+Serif+Thai:wght@400;500;600;700&family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg-main: #0b1120;
+      --bg-surface: #151f32;
+      --bg-recessed: #0f172a;
+      --bg-pill: #1e293b;
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --border-color: rgba(148, 163, 184, 0.16);
+      --accent: #2563eb;
+      --accent-hover: #3b82f6;
+    }
+
+    html.light-ui {
+      --bg-main: #f1f5f9;
+      --bg-surface: #ffffff;
+      --bg-recessed: #f8fafc;
+      --bg-pill: #e2e8f0;
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --border-color: rgba(15, 23, 42, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-main);
+      color: var(--text-main);
+      font-family: 'Sarabun', 'IBM Plex Sans Thai', 'Noto Sans Thai', sans-serif;
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+
+    svg {
+      max-width: 100%;
+      flex-shrink: 0;
+    }
+
+    .app-surface {
+      background-color: var(--bg-surface);
+      border-color: var(--border-color);
+      color: var(--text-main);
+    }
+
+    .app-recessed {
+      background-color: var(--bg-recessed);
+      border-color: var(--border-color);
+      color: var(--text-main);
+    }
+
+    .app-pill {
+      background-color: var(--bg-pill);
+      border-color: var(--border-color);
+      color: var(--text-main);
+    }
+
+    .app-border {
+      border-color: var(--border-color);
+    }
+
+    .app-muted {
+      color: var(--text-muted);
+    }
+
+    /* Reader Themes */
+    .reader-theme-dark {
+      background-color: #0f172a;
+      color: #e2e8f0;
+      border-color: rgba(148, 163, 184, 0.18);
+    }
+    .reader-theme-amoled {
+      background-color: #000000;
+      color: #d4d4d8;
+      border-color: rgba(255, 255, 255, 0.14);
+    }
+    .reader-theme-sepia {
+      background-color: #f4ecd8;
+      color: #3d3020;
+      border-color: rgba(120, 90, 50, 0.22);
+    }
+    .reader-theme-light {
+      background-color: #ffffff;
+      color: #1e293b;
+      border-color: rgba(15, 23, 42, 0.12);
+    }
+
+    .reader-prose p {
+      word-break: break-word;
+      overflow-wrap: break-word;
+    }
+
+    .reader-prose .scene-break {
+      text-align: center;
+      letter-spacing: 0.45em;
+      opacity: 0.55;
+      margin: 2rem 0;
+      font-size: 0.9em;
+    }
+
+    .hero-blur-bg {
+      filter: blur(28px) saturate(1.25);
+      transform: scale(1.18);
+      opacity: 0.35;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-fade-in {
+      animation: fadeIn 0.2s ease-out;
+    }
+
+    /* Custom subtle scrollbar */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(148, 163, 184, 0.32);
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: rgba(148, 163, 184, 0.5);
+    }
+  </style>
+</head>
+<body>
+  <!-- Error Banner (hidden unless runtime error occurs) -->
+  <div id="fatal-error-banner" class="hidden fixed top-0 inset-x-0 z-[200] bg-rose-700 text-white px-4 py-3 text-sm shadow-xl"></div>
+
+  <!-- Main Application Root -->
+  <div id="app" class="min-h-screen flex flex-col"></div>
+
+  <!-- Toast Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-[180] flex flex-col gap-2 max-w-xs w-full pointer-events-none"></div>
+
+  <!-- Hidden File Input for JSON Import -->
+  <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" />
+
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js';
+    import { getAuth, signInAnonymously, signInWithCustomToken } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js';
+    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from 'https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js';
+
+    // =========================================================================
+    // 1. CONSTANTS & SVG ICONS (Explicit dimensions, clean single-line quotes)
+    // =========================================================================
+    const FONT_OPTIONS = [
+      { id: 'sarabun', label: 'Sarabun', css: "'Sarabun', sans-serif" },
+      { id: 'ibm', label: 'IBM Plex Sans Thai', css: "'IBM Plex Sans Thai', sans-serif" },
+      { id: 'noto-sans', label: 'Noto Sans Thai', css: "'Noto Sans Thai', sans-serif" },
+      { id: 'noto-serif', label: 'Noto Serif Thai', css: "'Noto Serif Thai', serif" }
+    ];
+
+    const READER_THEMES = [
+      { id: 'dark', label: 'มืด', bg: '#0f172a', fg: '#e2e8f0' },
+      { id: 'amoled', label: 'ดำสนิท', bg: '#000000', fg: '#d4d4d8' },
+      { id: 'sepia', label: 'ถนอมสายตา', bg: '#f4ecd8', fg: '#3d3020' },
+      { id: 'light', label: 'สว่าง', bg: '#ffffff', fg: '#1e293b' }
+    ];
+
+    const WIDTH_OPTIONS = [
+      { id: 'narrow', label: 'แคบ', cls: 'max-w-xl' },
+      { id: 'medium', label: 'กลาง', cls: 'max-w-2xl' },
+      { id: 'wide', label: 'กว้าง', cls: 'max-w-4xl' }
+    ];
+
+    const DEFAULT_PREFS = {
+      uiTheme: 'dark',
+      readerTheme: 'dark',
+      readerFont: 'sarabun',
+      fontSize: 19,
+      lineHeight: 1.9,
+      paragraphSpacing: 20,
+      readerWidth: 'medium'
+    };
+
+    const icons = {
+      menu: '<svg class="w-5 h-5" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>',
+      search: '<svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="m21 21-4.35-4.35"/></svg>',
+      sun: '<svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path stroke-linecap="round" d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32l1.41-1.41"/></svg>',
+      moon: '<svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
+      heart: '<svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>',
+      heartSolid: '<svg class="w-4 h-4 text-rose-500" width="16" height="16" fill="currentColor" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>',
+      plus: '<svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>',
+      back: '<svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>',
+      edit: '<svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path stroke-linecap="round" stroke-linejoin="round" d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>',
+      trash: '<svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 6h18M8 6V4h8v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14z"/></svg>',
+      close: '<svg class="w-5 h-5" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>',
+      list: '<svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>',
+      grid: '<svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>',
+      sort: '<svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 4h13M3 8h9m-9 4h6m4 0l4-4m0 0l4 4m-4-4v12"/></svg>',
+      eye: '<svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>',
+      image: '<svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path stroke-linecap="round" stroke-linejoin="round" d="m21 15-5-5L5 21"/></svg>',
+      zoomIn: '<svg class="w-3.5 h-3.5" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path stroke-linecap="round" d="m21 21-4.35-4.35M11 8v6M8 11h6"/></svg>',
+      sparkle: '<svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>',
+      copy: '<svg class="w-3.5 h-3.5" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>',
+      external: '<svg class="w-3.5 h-3.5" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6m4-3h6v6m-11 5L21 3"/></svg>',
+      download: '<svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m4-5l5 5 5-5m-5 5V3"/></svg>',
+      upload: '<svg class="w-4 h-4" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4m12-6l-5-5-5 5m5-5v12"/></svg>'
+    };
+
+    // =========================================================================
+    // 2. APPLICATION STATE & STORAGE GLOBALS
+    // =========================================================================
+    let db = null;
+    let auth = null;
+    let currentUser = null;
+    let unsubNovels = null;
+    let unsubChapters = null;
+    let unsubImages = null;
+    let unsubPrefs = null;
+    let seedCheckDone = false;
+
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'private-novel-library';
+    const STORAGE_KEY = 'private_novel_library_v2';
+
+    const state = {
+      view: 'library', // 'library' | 'novel' | 'chapter-editor' | 'reader'
+      syncMode: 'local', // 'cloud' | 'local' | 'error'
+      novels: [],
+      chaptersByNovel: {},
+      chapterImages: {},
+      prefs: { ...DEFAULT_PREFS },
+
+      // Library UI
+      searchOpen: false,
+      searchQuery: '',
+      filterTab: 'all', // 'all' | 'fav' | 'ongoing' | 'completed'
+      sortBy: 'updated', // 'updated' | 'title' | 'chapters'
+
+      // Novel Detail UI
+      selectedNovelId: null,
+      synopsisExpanded: false,
+      chapterViewMode: 'capsule', // 'capsule' | 'grid'
+      chapterSortAsc: true,
+
+      // Chapter Editor UI
+      editorMode: 'new', // 'new' | 'edit'
+      editorNovelId: null,
+      editorChapterId: null,
+      editorPreview: false,
+      editorImages: [],
+      editorForm: {
+        number: 1,
+        title: '',
+        statusNote: 'เกลาคำแล้ว',
+        geminiUrl: '',
+        content: ''
+      },
+      isDragOverEditor: false,
+
+      // Reader UI
+      readerNovelId: null,
+      readerChapterId: null,
+      readerSettingsOpen: false,
+
+      // Modals & Drawers
+      drawerOpen: false,
+      accountModalOpen: false,
+      novelModalOpen: false,
+      novelModalMode: 'new',
+      novelForm: {
+        id: '',
+        title: '',
+        originalTitle: '',
+        author: '',
+        artist: '',
+        status: 'On Going',
+        websiteUrl: '',
+        geminiUrl: '',
+        tags: '',
+        synopsis: '',
+        coverUrl: ''
+      },
+      insertImageModalOpen: false,
+      insertImageTab: 'upload',
+      insertImageDraftUrl: '',
+      insertImageDraftCaption: '',
+      insertImageDraftSize: 'fit',
+      lightbox: null,
+      confirmModal: null
+    };
+
+    // =========================================================================
+    // 3. UTILITIES & SVG GENERATORS
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function genId(prefix) {
+      return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+    }
+
+    function getFontCss(fontId) {
+      const f = FONT_OPTIONS.find(x => x.id === fontId);
+      return f ? f.css : FONT_OPTIONS[0].css;
+    }
+
+    function formatRelativeTime(ts) {
+      if (!ts) return '-';
+      const diff = Date.now() - ts;
+      const mins = Math.floor(diff / 60000);
+      if (mins < 1) return 'เมื่อสักครู่';
+      if (mins < 60) return mins + ' นาทีที่แล้ว';
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return hrs + ' ชม. ที่แล้ว';
+      const days = Math.floor(hrs / 24);
+      if (days < 30) return days + ' วันที่แล้ว';
+      return new Date(ts).toLocaleDateString('th-TH', { day: 'numeric', month: 'short', year: '2-digit' });
+    }
+
+    function showToast(msg, type = 'info') {
+      const wrap = document.getElementById('toast-container');
+      if (!wrap) return;
+      const colors = {
+        success: 'bg-emerald-600/95 border-emerald-400/40 text-white',
+        error: 'bg-rose-600/95 border-rose-400/40 text-white',
+        warning: 'bg-amber-600/95 border-amber-400/40 text-white',
+        info: 'bg-slate-800/95 border-slate-600/60 text-slate-100'
+      };
+      const el = document.createElement('div');
+      el.className = 'pointer-events-auto px-4 py-2.5 rounded-2xl border shadow-xl text-xs sm:text-sm font-medium animate-fade-in ' + (colors[type] || colors.info);
+      el.textContent = msg;
+      wrap.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transition = 'opacity 0.25s ease';
+        setTimeout(() => el.remove(), 260);
+      }, 2800);
+    }
+
+    function showFatalError(message) {
+      const el = document.getElementById('fatal-error-banner');
+      if (!el) return;
+      el.classList.remove('hidden');
+      el.textContent = 'เกิดข้อผิดพลาดในการโหลดแอป: ' + message;
+    }
+
+    function applyUiTheme() {
+      const isLight = state.prefs.uiTheme === 'light';
+      document.documentElement.classList.toggle('light-ui', isLight);
+      document.documentElement.classList.toggle('dark', !isLight);
+    }
+
+    function generateSampleCoverSvg() {
+      const svg = [
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 560" width="400" height="560">',
+        '<defs>',
+        '<linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">',
+        '<stop offset="0%" stop-color="#0f172a"/>',
+        '<stop offset="52%" stop-color="#1e3a8a"/>',
+        '<stop offset="100%" stop-color="#312e81"/>',
+        '</linearGradient>',
+        '<linearGradient id="blade" x1="0" y1="0" x2="1" y2="1">',
+        '<stop offset="0%" stop-color="#f8fafc"/>',
+        '<stop offset="100%" stop-color="#93c5fd"/>',
+        '</linearGradient>',
+        '</defs>',
+        '<rect width="400" height="560" fill="url(#g1)"/>',
+        '<circle cx="200" cy="210" r="120" fill="#38bdf8" opacity="0.16"/>',
+        '<line x1="120" y1="320" x2="285" y2="115" stroke="url(#blade)" stroke-width="10" stroke-linecap="round"/>',
+        '<line x1="145" y1="265" x2="195" y2="305" stroke="#fbbf24" stroke-width="8" stroke-linecap="round"/>',
+        '<rect x="28" y="395" width="344" height="125" rx="18" fill="#0f172a" opacity="0.72"/>',
+        '<text x="200" y="445" font-family="sans-serif" font-size="23" font-weight="700" fill="#f8fafc" text-anchor="middle">บันทึกการสร้างดาบมาร</text>',
+        '<text x="200" y="478" font-family="sans-serif" font-size="16" fill="#cbd5e1" text-anchor="middle">ของช่างตีดาบต่างโลก</text>',
+        '<text x="200" y="505" font-family="sans-serif" font-size="12" fill="#60a5fa" text-anchor="middle">ตัวอย่างปกนิยาย (SVG)</text>',
+        '</svg>'
+      ].join('');
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    function generateSampleIllustrationSvg() {
+      const svg = [
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 320" width="800" height="320">',
+        '<defs>',
+        '<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">',
+        '<stop offset="0%" stop-color="#0f172a"/>',
+        '<stop offset="50%" stop-color="#1e1b4b"/>',
+        '<stop offset="100%" stop-color="#0f172a"/>',
+        '</linearGradient>',
+        '</defs>',
+        '<rect width="800" height="320" rx="20" fill="url(#bg)"/>',
+        '<rect x="20" y="20" width="760" height="280" rx="16" fill="none" stroke="#60a5fa" stroke-opacity="0.3" stroke-dasharray="6 6"/>',
+        '<text x="400" y="66" font-family="sans-serif" font-size="22" font-weight="700" fill="#f8fafc" text-anchor="middle">ภาพประกอบแนะนำตัวละคร (ตัวอย่าง)</text>',
+        '<text x="400" y="94" font-family="sans-serif" font-size="14" fill="#94a3b8" text-anchor="middle">คลิกที่ภาพนี้เพื่อเปิด Lightbox ซูมดูเต็มจอ</text>',
+        '<g transform="translate(115, 120)">',
+        '<rect width="150" height="150" rx="14" fill="#1e293b" stroke="#38bdf8" stroke-opacity="0.6"/>',
+        '<text x="75" y="68" font-size="34" text-anchor="middle">⚔️</text>',
+        '<text x="75" y="112" font-family="sans-serif" font-size="15" font-weight="700" fill="#e2e8f0" text-anchor="middle">ช่างตีดาบ</text>',
+        '<text x="75" y="132" font-family="sans-serif" font-size="12" fill="#94a3b8" text-anchor="middle">ตัวเอก</text>',
+        '</g>',
+        '<g transform="translate(325, 120)">',
+        '<rect width="150" height="150" rx="14" fill="#1e293b" stroke="#f59e0b" stroke-opacity="0.6"/>',
+        '<text x="75" y="68" font-size="34" text-anchor="middle">🛡️</text>',
+        '<text x="75" y="112" font-family="sans-serif" font-size="15" font-weight="700" fill="#e2e8f0" text-anchor="middle">อัศวิน</text>',
+        '<text x="75" y="132" font-family="sans-serif" font-size="12" fill="#94a3b8" text-anchor="middle">สหายร่วมทาง</text>',
+        '</g>',
+        '<g transform="translate(535, 120)">',
+        '<rect width="150" height="150" rx="14" fill="#1e293b" stroke="#a855f7" stroke-opacity="0.6"/>',
+        '<text x="75" y="68" font-size="34" text-anchor="middle">✨</text>',
+        '<text x="75" y="112" font-family="sans-serif" font-size="15" font-weight="700" fill="#e2e8f0" text-anchor="middle">จอมเวท</text>',
+        '<text x="75" y="132" font-family="sans-serif" font-size="12" fill="#94a3b8" text-anchor="middle">ผู้สนับสนุน</text>',
+        '</g>',
+        '</svg>'
+      ].join('');
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    function compressImageFile(file, maxW = 1080, quality = 0.82) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('ไม่สามารถอ่านไฟล์รูปได้'));
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('ไฟล์รูปภาพไม่ถูกต้อง'));
+          img.onload = () => {
+            const scale = img.width > maxW ? maxW / img.width : 1;
+            const w = Math.max(1, Math.round(img.width * scale));
+            const h = Math.max(1, Math.round(img.height * scale));
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', quality);
+            const sizeKB = Math.max(1, Math.round((dataUrl.length * 0.75) / 1024));
+            resolve({ dataUrl, sizeKB, width: w, height: h });
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function insertAtCursor(textarea, textToInsert) {
+      if (!textarea) {
+        state.editorForm.content = (state.editorForm.content || '') + '\n\n' + textToInsert + '\n\n';
+        return;
+      }
+      const start = textarea.selectionStart ?? textarea.value.length;
+      const end = textarea.selectionEnd ?? textarea.value.length;
+      const before = textarea.value.slice(0, start);
+      const after = textarea.value.slice(end);
+      const lead = before.length > 0 && !before.endsWith('\n') ? '\n\n' : '';
+      const trail = after.length > 0 && !after.startsWith('\n') ? '\n\n' : '';
+      const block = lead + textToInsert + trail;
+      textarea.value = before + block + after;
+      state.editorForm.content = textarea.value;
+      const pos = start + block.length;
+      textarea.setSelectionRange(pos, pos);
+      textarea.focus();
+    }
+
+    function smartAutoFormatThai(text) {
+      const lines = (text || '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').map(l => l.trim());
+      const out = [];
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i];
+        if (!line) {
+          if (out.length > 0 && out[out.length - 1] !== '') out.push('');
+          continue;
+        }
+        const isImg = /^\[\[IMG:[^\]]+\]\]$/.test(line) || /^!\[[^\]]*\]\([^)]+\)$/.test(line);
+        out.push(isImg ? line : line.replace(/\s{2,}/g, ' '));
+        if (i < lines.length - 1 && lines[i + 1] !== '') out.push('');
+      }
+      return out.join('\n').trim();
+    }
+
+    function stripMarkdown(text) {
+      const tokens = [];
+      const protectedText = (text || '').replace(/(!\[[^\]]*\]\([^)]+\)|\[\[IMG:[^\]]+\]\])/g, (m) => {
+        const key = '__IMG_TOKEN_' + tokens.length + '__';
+        tokens.push(m);
+        return key;
+      });
+      let cleaned = protectedText
+        .replace(/^#{1,6}\s*/gm, '')
+        .replace(/\*\*(.*?)\*\*/g, '$1')
+        .replace(/\*(.*?)\*/g, '$1')
+        .replace(/__(.*?)__/g, '$1')
+        .replace(/`([^`]+)`/g, '$1')
+        .replace(/^[-*_]{3,}\s*$/gm, '• • •')
+        .replace(/^\s*>\s?/gm, '');
+      tokens.forEach((orig, idx) => {
+        cleaned = cleaned.replace('__IMG_TOKEN_' + idx + '__', orig);
+      });
+      return cleaned;
+    }
+
+    function addExtraLineSpacing(text) {
+      const lines = (text || '').replace(/\r\n/g, '\n').split('\n').map(l => l.trim()).filter(Boolean);
+      return lines.join('\n\n');
+    }
+
+    function countImagesInContent(content) {
+      const tags = (content || '').match(/\[\[IMG:[^\]]+\]\]/g) || [];
+      const mds = (content || '').match(/!\[[^\]]*\]\([^)]+\)/g) || [];
+      return tags.length + mds.length;
+    }
+
+    // =========================================================================
+    // 4. SAMPLE SEED DATA
+    // =========================================================================
+    function buildSampleData() {
+      const now = Date.now();
+      const novelId = 'novel_sample_sword';
+      const ch1Id = 'ch_sample_1';
+      const ch2Id = 'ch_sample_2';
+      const imgId = 'img_sample_chars';
+
+      const sampleNovel = {
+        id: novelId,
+        title: 'บันทึกการสร้างดาบมารของช่างตีดาบต่างโลก (ตัวอย่าง)',
+        originalTitle: '異世界刀匠魔剣製作記',
+        author: '荻原 数馬',
+        artist: 'カリマリカ',
+        views: 64131,
+        status: 'On Going',
+        websiteUrl: 'https://kakuyomu.jp/works/16817139555923024504',
+        geminiUrl: '',
+        tags: ['Action', 'Adventure', 'Fantasy', 'Isekai', 'Reincarnate', 'Slice of Life'],
+        synopsis: 'ลุทซ์เป็นช่างตีคาตานะที่แทบไม่มีชื่อเสียง วันหนึ่งเขาสร้างคาตานะที่งดงามและยอดเยี่ยมเกินกว่าผลงานทั่วไปของตนขึ้นมาได้ เขาหวังจะขายมันเพื่อแลกกับเงินและชื่อเสียง แต่กลับไม่มีช่องทางนำไปขาย ระหว่างนั้น คลาวเดีย พ่อค้าหญิงที่ติดต่อค้าขายกับเขาถูกจับอย่างไม่เป็นธรรม...',
+        coverUrl: generateSampleCoverSvg(),
+        isFavorite: true,
+        lastReadChapterId: ch1Id,
+        lastReadChapterNum: 1,
+        createdAt: now - 86400000 * 3,
+        updatedAt: now - 3600000 * 2
+      };
+
+      const ch1 = {
+        id: ch1Id,
+        novelId,
+        number: 1,
+        title: 'ราวกับจะฟันได้แม้กระทั่งวิญญาณ',
+        statusNote: 'เกลาคำแล้ว',
+        geminiUrl: '',
+        isRead: false,
+        content: [
+          'ยินดีต้อนรับสู่คลังนิยายส่วนตัวของคุณครับ หน้านี้ถูกออกแบบมาให้ตัวอักษรอ่านง่าย มีช่องว่างระหว่างย่อหน้าอย่างพอดี ไม่เบียดติดกันเป็นพืดเหมือนเวลาอ่านในแชททั่วไป',
+          '',
+          '[[IMG:' + imgId + ']]',
+          '',
+          '“ลองคลิกที่รูปภาพด้านบนเพื่อเปิด Lightbox ซูมเต็มจอ หรือกดปุ่ม Aa ด้านบนขวาเพื่อเปลี่ยนฟอนต์เป็น Sarabun, IBM Plex Sans Thai, Noto Sans Thai หรือ Noto Serif Thai ได้ทันที”',
+          '',
+          'นอกจากนี้ยังปรับขนาดตัวอักษร ระยะห่างบรรทัด ระยะห่างระหว่างย่อหน้า ความกว้างของหน้าอ่าน รวมถึงธีมถนอมสายตา (Sepia) และดำสนิท (AMOLED) สำหรับอ่านก่อนนอนได้ด้วย',
+          '',
+          '***',
+          '',
+          'เวลาแปลตอนใหม่จาก Gemini สามารถกด Ctrl+V วางรูปภาพหรือโค้ดรูปจากเว็บนิยายลงในช่องเขียนตอนได้ทันที หรือจะกดปุ่ม + แทรกรูปภาพ เพื่ออัปโหลดหลายรูปพร้อมกันก็ได้ครับ'
+        ].join('\n'),
+        createdAt: now - 86400000 * 2,
+        updatedAt: now - 3600000 * 4
+      };
+
+      const ch2 = {
+        id: ch2Id,
+        novelId,
+        number: 2,
+        title: 'การเลือกที่ไร้ความเสียใจ',
+        statusNote: 'ฉบับร่าง',
+        geminiUrl: '',
+        isRead: false,
+        content: [
+          'เปลวไฟในเตาหลอมลุกโชนเป็นสีส้มเข้ม สะท้อนกับดวงตาที่มุ่งมั่นของช่างตีดาบหนุ่ม',
+          '',
+          'เสียงค้อนกระทบเหล็กกล้าดังก้องเป็นจังหวะสม่ำเสมอ ท่ามกลางค่ำคืนที่เงียบสงบของเมืองชายแดน',
+          '',
+          '“หากนี่คือคมดาบที่สร้างขึ้นเพื่อปกป้องคนสำคัญ เช่นนั้นก็ไม่มีเหตุผลใดให้ต้องลังเลอีกต่อไป”'
+        ].join('\n'),
+        createdAt: now - 86400000,
+        updatedAt: now - 3600000 * 2
+      };
+
+      const sampleImg = {
+        id: imgId,
+        novelId,
+        chapterId: ch1Id,
+        src: generateSampleIllustrationSvg(),
+        caption: 'ตัวอย่างภาพประกอบแนะนำตัวละคร (สามารถแก้ไขคำอธิบายหรือลบออกได้)',
+        size: 'fit',
+        isExternal: false,
+        sizeKB: 4,
+        createdAt: now - 86400000 * 2
+      };
+
+      return { sampleNovel, sampleChapters: [ch1, ch2], sampleImages: [sampleImg] };
+    }
+
+    // =========================================================================
+    // 5. STORAGE LAYER (Firebase v11 + Graceful localStorage Fallback)
+    // =========================================================================
+    function saveLocalSnapshot() {
+      try {
+        const payload = {
+          novels: state.novels,
+          chaptersByNovel: state.chaptersByNovel,
+          chapterImages: state.chapterImages,
+          prefs: state.prefs
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+      } catch (err) {
+        console.warn('localStorage save warning:', err);
+        if (err && err.name === 'QuotaExceededError') {
+          showToast('พื้นที่จัดเก็บในเครื่องเต็ม แนะนำให้ใช้ลิงก์รูป URL หรือสำรองไฟล์ JSON', 'warning');
+        }
+      }
+    }
+
+    function loadLocalSnapshot() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return false;
+        const data = JSON.parse(raw);
+        if (Array.isArray(data.novels)) state.novels = data.novels;
+        if (data.chaptersByNovel && typeof data.chaptersByNovel === 'object') state.chaptersByNovel = data.chaptersByNovel;
+        if (data.chapterImages && typeof data.chapterImages === 'object') state.chapterImages = data.chapterImages;
+        if (data.prefs && typeof data.prefs === 'object') state.prefs = { ...DEFAULT_PREFS, ...data.prefs };
+        return state.novels.length > 0;
+      } catch (err) {
+        console.warn('localStorage read warning:', err);
+        return false;
+      }
+    }
+
+    async function persistPrefs() {
+      applyUiTheme();
+      if (state.syncMode === 'cloud' && currentUser && db) {
+        try {
+          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'settings', 'prefs'), state.prefs, { merge: true });
+        } catch (err) {
+          console.warn('Save prefs cloud warning:', err);
+        }
+      } else {
+        saveLocalSnapshot();
+      }
+    }
+
+    async function saveNovel(novel, silent = false) {
+      const idx = state.novels.findIndex(n => n.id === novel.id);
+      if (idx >= 0) state.novels[idx] = novel;
+      else state.novels.unshift(novel);
+
+      if (state.syncMode === 'cloud' && currentUser && db) {
+        try {
+          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'novels', novel.id), novel, { merge: true });
+          if (!silent) showToast('บันทึกข้อมูลนิยายแล้ว', 'success');
+        } catch (err) {
+          console.error('Cloud save novel error:', err);
+          saveLocalSnapshot();
+          if (!silent) showToast('บันทึกในเครื่องแล้ว (คลาวด์ขัดข้อง)', 'warning');
+        }
+      } else {
+        saveLocalSnapshot();
+        if (!silent) showToast('บันทึกข้อมูลนิยายแล้ว', 'success');
+      }
+    }
+
+    async function saveChapter(ch, silent = false) {
+      if (!state.chaptersByNovel[ch.novelId]) state.chaptersByNovel[ch.novelId] = [];
+      const arr = state.chaptersByNovel[ch.novelId];
+      const idx = arr.findIndex(c => c.id === ch.id);
+      if (idx >= 0) arr[idx] = ch;
+      else arr.push(ch);
+
+      const novel = state.novels.find(n => n.id === ch.novelId);
+      if (novel) {
+        novel.updatedAt = Date.now();
+        await saveNovel(novel, true);
+      }
+
+      if (state.syncMode === 'cloud' && currentUser && db) {
+        try {
+          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chapters', ch.id), ch, { merge: true });
+          if (!silent) showToast('บันทึกตอนเรียบร้อยแล้ว', 'success');
+        } catch (err) {
+          console.error('Cloud save chapter error:', err);
+          saveLocalSnapshot();
+          if (!silent) showToast('บันทึกตอนในเครื่องแล้ว (คลาวด์ขัดข้อง)', 'warning');
+        }
+      } else {
+        saveLocalSnapshot();
+        if (!silent) showToast('บันทึกตอนเรียบร้อยแล้ว', 'success');
+      }
+    }
+
+    async function saveImage(imgObj, silent = false) {
+      state.chapterImages[imgObj.id] = imgObj;
+      if (state.syncMode === 'cloud' && currentUser && db) {
+        try {
+          await setDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chapter_images', imgObj.id), imgObj, { merge: true });
+        } catch (err) {
+          console.error('Cloud save image error:', err);
+          saveLocalSnapshot();
+          if (!silent) showToast('บันทึกรูปขึ้นคลาวด์ไม่สำเร็จ เก็บไว้ในเครื่องชั่วคราว', 'warning');
+        }
+      } else {
+        saveLocalSnapshot();
+      }
+    }
+
+    async function deleteImage(imgId) {
+      delete state.chapterImages[imgId];
+      if (state.syncMode === 'cloud' && currentUser && db) {
+        try {
+          await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chapter_images', imgId));
+        } catch (err) {
+          console.warn('Cloud delete image error:', err);
+        }
+      } else {
+        saveLocalSnapshot();
+      }
+    }
+
+    async function deleteChapter(novelId, chapterId) {
+      if (state.chaptersByNovel[novelId]) {
+        state.chaptersByNovel[novelId] = state.chaptersByNovel[novelId].filter(c => c.id !== chapterId);
+      }
+      const linked = Object.values(state.chapterImages).filter(img => img.chapterId === chapterId);
+      for (const img of linked) delete state.chapterImages[img.id];
+
+      if (state.syncMode === 'cloud' && currentUser && db) {
+        try {
+          for (const img of linked) {
+            await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chapter_images', img.id));
+          }
+          await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chapters', chapterId));
+        } catch (err) {
+          console.warn('Cloud delete chapter error:', err);
+        }
+      } else {
+        saveLocalSnapshot();
+      }
+      showToast('ลบตอนและรูปภาพประกอบเรียบร้อย', 'success');
+      render();
+    }
+
+    async function deleteNovel(novelId) {
+      const chs = state.chaptersByNovel[novelId] || [];
+      const imgs = Object.values(state.chapterImages).filter(img => img.novelId === novelId);
+      state.novels = state.novels.filter(n => n.id !== novelId);
+      delete state.chaptersByNovel[novelId];
+      for (const img of imgs) delete state.chapterImages[img.id];
+      if (state.selectedNovelId === novelId) {
+        state.selectedNovelId = null;
+        state.view = 'library';
+      }
+
+      if (state.syncMode === 'cloud' && currentUser && db) {
+        try {
+          for (const img of imgs) {
+            await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chapter_images', img.id));
+          }
+          for (const ch of chs) {
+            await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'chapters', ch.id));
+          }
+          await deleteDoc(doc(db, 'artifacts', appId, 'users', currentUser.uid, 'novels', novelId));
+        } catch (err) {
+          console.warn('Cloud delete novel error:', err);
+        }
+      } else {
+        saveLocalSnapshot();
+      }
+      showToast('ลบนิยาย ตอน และรูปภาพทั้งหมดเรียบร้อย', 'success');
+      render();
+    }
+
+    function subscribeCloudData(uid) {
+      if (unsubNovels) unsubNovels();
+      if (unsubChapters) unsubChapters();
+      if (unsubImages) unsubImages();
+      if (unsubPrefs) unsubPrefs();
+
+      const novelsRef = collection(db, 'artifacts', appId, 'users', uid, 'novels');
+      const chaptersRef = collection(db, 'artifacts', appId, 'users', uid, 'chapters');
+      const imagesRef = collection(db, 'artifacts', appId, 'users', uid, 'chapter_images');
+      const prefsRef = doc(db, 'artifacts', appId, 'users', uid, 'settings', 'prefs');
+
+      unsubPrefs = onSnapshot(prefsRef, (snap) => {
+        if (snap.exists()) {
+          state.prefs = { ...DEFAULT_PREFS, ...snap.data() };
+          applyUiTheme();
+          render();
+        }
+      }, (err) => console.warn('Prefs listener error:', err));
+
+      unsubImages = onSnapshot(imagesRef, (snap) => {
+        const map = {};
+        snap.forEach(d => { map[d.id] = { id: d.id, ...d.data() }; });
+        state.chapterImages = map;
+        render();
+      }, (err) => console.warn('Images listener error:', err));
+
+      unsubChapters = onSnapshot(chaptersRef, (snap) => {
+        const grouped = {};
+        snap.forEach(d => {
+          const ch = { id: d.id, ...d.data() };
+          if (!grouped[ch.novelId]) grouped[ch.novelId] = [];
+          grouped[ch.novelId].push(ch);
+        });
+        state.chaptersByNovel = grouped;
+        render();
+      }, (err) => console.warn('Chapters listener error:', err));
+
+      unsubNovels = onSnapshot(novelsRef, async (snap) => {
+        const list = [];
+        snap.forEach(d => list.push({ id: d.id, ...d.data() }));
+        state.novels = list;
+        if (!seedCheckDone && list.length === 0) {
+          seedCheckDone = true;
+          const { sampleNovel, sampleChapters, sampleImages } = buildSampleData();
+          await saveNovel(sampleNovel, true);
+          for (const ch of sampleChapters) await saveChapter(ch, true);
+          for (const img of sampleImages) await saveImage(img, true);
+          return;
+        }
+        seedCheckDone = true;
+        render();
+      }, (err) => {
+        console.warn('Novels listener error:', err);
+        state.syncMode = 'local';
+        render();
+      });
+    }
+
+    async function initStorage() {
+      const hasConfig = typeof __firebase_config !== 'undefined' && __firebase_config;
+      if (!hasConfig) {
+        state.syncMode = 'local';
+        const hadLocal = loadLocalSnapshot();
+        if (!hadLocal) {
+          const { sampleNovel, sampleChapters, sampleImages } = buildSampleData();
+          state.novels = [sampleNovel];
+          state.chaptersByNovel[sampleNovel.id] = sampleChapters;
+          for (const img of sampleImages) state.chapterImages[img.id] = img;
+          saveLocalSnapshot();
+        }
+        applyUiTheme();
+        render();
+        return;
+      }
+
+      try {
+        const config = typeof __firebase_config === 'string' ? JSON.parse(__firebase_config) : __firebase_config;
+        const app = initializeApp(config);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+          await signInWithCustomToken(auth, __initial_auth_token);
+        } else {
+          await signInAnonymously(auth);
+        }
+        currentUser = auth.currentUser;
+        if (!currentUser) throw new Error('Anonymous sign-in returned null');
+        state.syncMode = 'cloud';
+        applyUiTheme();
+        render();
+        subscribeCloudData(currentUser.uid);
+      } catch (err) {
+        console.warn('Firebase unavailable, falling back to localStorage:', err);
+        state.syncMode = 'local';
+        const hadLocal = loadLocalSnapshot();
+        if (!hadLocal) {
+          const { sampleNovel, sampleChapters, sampleImages } = buildSampleData();
+          state.novels = [sampleNovel];
+          state.chaptersByNovel[sampleNovel.id] = sampleChapters;
+          for (const img of sampleImages) state.chapterImages[img.id] = img;
+          saveLocalSnapshot();
+        }
+        applyUiTheme();
+        render();
+      }
+    }
+
+    // =========================================================================
+    // 6. HELPERS FOR DATA & EXPORT
+    // =========================================================================
+    function getNovelById(id) {
+      return state.novels.find(n => n.id === id) || null;
+    }
+
+    function getChaptersForNovel(novelId, asc = true) {
+      const list = [...(state.chaptersByNovel[novelId] || [])];
+      list.sort((a, b) => asc ? (Number(a.number) - Number(b.number)) : (Number(b.number) - Number(a.number)));
+      return list;
+    }
+
+    function getNextChapterNumber(novelId) {
+      const list = getChaptersForNovel(novelId, true);
+      if (list.length === 0) return 1;
+      const last = Number(list[list.length - 1].number) || 0;
+      return Math.floor(last) + 1;
+    }
+
+    function exportAllJson() {
+      const payload = {
+        app: 'private-novel-library',
+        exportedAt: new Date().toISOString(),
+        novels: state.novels,
+        chapters: Object.values(state.chaptersByNovel).flat(),
+        chapterImages: Object.values(state.chapterImages),
+        prefs: state.prefs
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'novel-library-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('ส่งออกไฟล์สำรอง JSON (รวมรูปภาพ) แล้ว', 'success');
+    }
+
+    function exportNovelTxt(novelId) {
+      const novel = getNovelById(novelId);
+      if (!novel) return;
+      const chs = getChaptersForNovel(novelId, true);
+      const lines = [novel.title, novel.originalTitle || '', 'ผู้แต่ง: ' + (novel.author || '-'), '='.repeat(40), ''];
+      for (const ch of chs) {
+        lines.push('ตอนที่ ' + ch.number + ' ' + (ch.title || ''));
+        lines.push('-'.repeat(30));
+        lines.push((ch.content || '').replace(/\[\[IMG:[^\]]+\]\]/g, '[รูปภาพประกอบ]'));
+        lines.push('');
+        lines.push('');
+      }
+      const blob = new Blob([lines.join('\n')], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (novel.title || 'novel').replace(/[^\wก-๙]+/g, '_') + '.txt';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('ส่งออกไฟล์ TXT แล้ว', 'success');
+    }
+
+    // =========================================================================
+    // 7. RENDERERS
+    // =========================================================================
+    function renderTopNav() {
+      const favCount = state.novels.filter(n => n.isFavorite).length;
+      const isCloud = state.syncMode === 'cloud';
+      const dotColor = isCloud ? 'bg-emerald-400' : 'bg-amber-400';
+      const dotTitle = isCloud ? 'ซิงค์คลาวด์ Firebase แล้ว' : 'โหมดเก็บในเครื่อง (localStorage)';
+
+      return `
+        <header class="sticky top-0 z-40 app-surface/95 backdrop-blur-md border-b">
+          <div class="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <button data-action="open-drawer" class="p-2 rounded-xl hover:bg-white/10 transition" aria-label="เมนู">
+                ${icons.menu}
+              </button>
+              <button data-action="go-library" class="font-bold text-base sm:text-lg truncate hover:text-blue-400 transition">
+                คลังนิยายส่วนตัว
+              </button>
+            </div>
+            <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              <button data-action="toggle-search" class="p-2 rounded-full app-pill border hover:border-blue-500/60 transition" aria-label="ค้นหา">
+                ${icons.search}
+              </button>
+              <button data-action="toggle-ui-theme" class="p-2 rounded-full app-pill border hover:border-blue-500/60 transition" aria-label="สลับธีม">
+                ${state.prefs.uiTheme === 'light' ? icons.moon : icons.sun}
+              </button>
+              <button data-action="filter-fav" class="px-2.5 py-1.5 rounded-full app-pill border text-xs font-semibold flex items-center gap-1 hover:border-rose-400/60 transition" title="คลังโปรด">
+                ${icons.heartSolid}
+                <span>${favCount}</span>
+              </button>
+              <button data-action="open-account" class="relative w-8 h-8 rounded-full bg-blue-600 text-white text-xs font-bold flex items-center justify-center shadow" title="${escapeHtml(dotTitle)}">
+                ค
+                <span class="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#0b1120] ${dotColor}"></span>
+              </button>
+            </div>
+          </div>
+          ${state.searchOpen && state.view === 'library' ? `
+            <div class="max-w-5xl mx-auto px-4 pb-3 animate-fade-in">
+              <input id="global-search-input" type="text" value="${escapeHtml(state.searchQuery)}" placeholder="ค้นหาชื่อเรื่องไทย, ชื่อต้นฉบับ, ผู้แต่ง หรือแท็ก..."
+                class="w-full px-4 py-2 rounded-2xl app-recessed border text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+          ` : ''}
+        </header>
+      `;
+    }
+
+    function renderLibraryView() {
+      const q = (state.searchQuery || '').trim().toLowerCase();
+      let list = [...state.novels];
+
+      if (state.filterTab === 'fav') list = list.filter(n => n.isFavorite);
+      else if (state.filterTab === 'ongoing') list = list.filter(n => n.status === 'On Going');
+      else if (state.filterTab === 'completed') list = list.filter(n => n.status === 'Completed');
+
+      if (q) {
+        list = list.filter(n => {
+          const hay = [n.title, n.originalTitle, n.author, (n.tags || []).join(' ')].join(' ').toLowerCase();
+          return hay.includes(q);
+        });
+      }
+
+      if (state.sortBy === 'title') {
+        list.sort((a, b) => (a.title || '').localeCompare(b.title || '', 'th'));
+      } else if (state.sortBy === 'chapters') {
+        list.sort((a, b) => (state.chaptersByNovel[b.id]?.length || 0) - (state.chaptersByNovel[a.id]?.length || 0));
+      } else {
+        list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+      }
+
+      const tabs = [
+        { id: 'all', label: 'ทั้งหมด' },
+        { id: 'fav', label: 'คลังโปรด' },
+        { id: 'ongoing', label: 'กำลังแปล' },
+        { id: 'completed', label: 'จบแล้ว' }
+      ];
+
+      return `
+        <main class="max-w-5xl w-full mx-auto px-4 py-6 flex-1 animate-fade-in">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+            <div>
+              <h1 class="text-2xl font-bold tracking-tight">คลังนิยายส่วนตัว</h1>
+              <p class="text-sm app-muted mt-0.5">เก็บนิยายที่แปลจาก Gemini แยกเป็นเรื่องและตอน อ่านสบายตา</p>
+            </div>
+            <button data-action="open-new-novel" class="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold shadow-lg transition">
+              ${icons.plus}
+              <span>เพิ่มนิยายเรื่องใหม่</span>
+            </button>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-6">
+            <div class="flex flex-wrap gap-2">
+              ${tabs.map(t => `
+                <button data-action="set-filter" data-tab="${t.id}"
+                  class="px-4 py-1.5 rounded-full text-xs sm:text-sm font-semibold border transition ${state.filterTab === t.id ? 'bg-blue-600 border-blue-500 text-white shadow' : 'app-pill hover:border-blue-500/60'}">
+                  ${t.label}
+                </button>
+              `).join('')}
+            </div>
+            <select id="library-sort-select" class="px-3 py-1.5 rounded-full app-pill border text-xs sm:text-sm focus:outline-none focus:border-blue-500">
+              <option value="updated" ${state.sortBy === 'updated' ? 'selected' : ''}>อัปเดตล่าสุด</option>
+              <option value="title" ${state.sortBy === 'title' ? 'selected' : ''}>ชื่อเรื่อง ก-ฮ / A-Z</option>
+              <option value="chapters" ${state.sortBy === 'chapters' ? 'selected' : ''}>จำนวนตอนมากสุด</option>
+            </select>
+          </div>
+
+          ${list.length === 0 ? `
+            <div class="app-surface border rounded-3xl p-12 text-center">
+              <div class="text-4xl mb-3">📚</div>
+              <h2 class="font-bold text-base mb-1">ยังไม่มีนิยายในหมวดนี้</h2>
+              <p class="text-xs app-muted mb-4">ลองเพิ่มนิยายเรื่องใหม่ หรือล้างคำค้นหาดูครับ</p>
+              <button data-action="open-new-novel" class="px-4 py-2 rounded-full bg-blue-600 text-white text-xs font-semibold">+ เพิ่มนิยายเรื่องใหม่</button>
+            </div>
+          ` : `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              ${list.map(n => {
+                const chCount = (state.chaptersByNovel[n.id] || []).length;
+                const cover = n.coverUrl || generateSampleCoverSvg();
+                const statusBadge = n.status === 'Completed'
+                  ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                  : n.status === 'Hiatus'
+                  ? 'bg-amber-500/15 text-amber-400 border-amber-500/30'
+                  : 'bg-blue-500/15 text-blue-400 border-blue-500/30';
+                return `
+                  <article class="app-surface border rounded-3xl p-3.5 flex gap-3.5 hover:border-blue-500/50 transition shadow-sm">
+                    <button data-action="open-novel" data-novel-id="${escapeHtml(n.id)}" class="w-24 sm:w-28 aspect-[5/7] rounded-2xl overflow-hidden shrink-0 bg-slate-900 border app-border">
+                      <img src="${escapeHtml(cover)}" alt="${escapeHtml(n.title)}" class="w-full h-full object-cover" loading="lazy" />
+                    </button>
+                    <div class="flex-1 min-w-0 flex flex-col justify-between py-0.5">
+                      <div>
+                        <div class="flex items-start justify-between gap-2">
+                          <button data-action="open-novel" data-novel-id="${escapeHtml(n.id)}" class="text-left font-bold text-sm sm:text-base line-clamp-2 hover:text-blue-400 transition">
+                            ${escapeHtml(n.title)}
+                          </button>
+                          <button data-action="toggle-fav" data-novel-id="${escapeHtml(n.id)}" class="p-1 rounded-full hover:bg-white/10 shrink-0" aria-label="คลังโปรด">
+                            ${n.isFavorite ? icons.heartSolid : icons.heart}
+                          </button>
+                        </div>
+                        ${n.originalTitle ? `<p class="text-xs app-muted truncate mt-0.5">${escapeHtml(n.originalTitle)}</p>` : ''}
+                        <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                          <span class="px-2 py-0.5 rounded-full text-[11px] font-medium border ${statusBadge}">${escapeHtml(n.status || 'On Going')}</span>
+                          <span class="px-2 py-0.5 rounded-full text-[11px] app-pill border">${chCount} ตอน</span>
+                        </div>
+                      </div>
+                      <div class="flex items-center justify-between gap-2 mt-3 pt-2 border-t app-border">
+                        <span class="text-xs app-muted truncate">${n.lastReadChapterNum ? 'อ่านล่าสุด: Ch.' + n.lastReadChapterNum : 'ยังไม่ได้เริ่มอ่าน'}</span>
+                        <button data-action="continue-reading" data-novel-id="${escapeHtml(n.id)}" class="px-3 py-1 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold shrink-0 transition">
+                          อ่านต่อ →
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </main>
+      `;
+    }
+
+    function renderNovelDetailView() {
+      const novel = getNovelById(state.selectedNovelId);
+      if (!novel) {
+        state.view = 'library';
+        return renderLibraryView();
+      }
+      const cover = novel.coverUrl || generateSampleCoverSvg();
+      const chapters = getChaptersForNovel(novel.id, state.chapterSortAsc);
+      const synopsis = novel.synopsis || 'ยังไม่มีเรื่องย่อ';
+      const isLongSynopsis = synopsis.length > 180;
+      const shownSynopsis = state.synopsisExpanded || !isLongSynopsis ? synopsis : synopsis.slice(0, 180) + '...';
+
+      return `
+        <main class="flex-1 animate-fade-in">
+          <!-- Hero Blurred Cover Section -->
+          <section class="relative overflow-hidden border-b app-border">
+            <div class="absolute inset-0 bg-slate-950">
+              <img src="${escapeHtml(cover)}" alt="" class="w-full h-full object-cover hero-blur-bg" />
+              <div class="absolute inset-0 bg-gradient-to-b from-slate-950/40 via-[#0b1120]/75 to-[#0b1120]"></div>
+            </div>
+            <div class="relative z-10 max-w-4xl mx-auto px-4 pt-5 pb-7 text-slate-100">
+              <button data-action="go-library" class="inline-flex items-center gap-1 text-sm text-slate-300 hover:text-white mb-4 transition">
+                ${icons.back}
+                <span>กลับคลังนิยาย</span>
+              </button>
+
+              <div class="flex flex-col sm:flex-row gap-5 items-center sm:items-start">
+                <div class="w-40 sm:w-44 aspect-[5/7] rounded-2xl overflow-hidden shadow-2xl border border-white/15 shrink-0 bg-slate-900">
+                  <img src="${escapeHtml(cover)}" alt="${escapeHtml(novel.title)}" class="w-full h-full object-cover" />
+                </div>
+                <div class="flex-1 min-w-0 text-center sm:text-left">
+                  <h1 class="text-xl sm:text-2xl font-bold leading-snug">${escapeHtml(novel.title)}</h1>
+                  ${novel.originalTitle ? `<p class="text-sm text-slate-300 mt-1">${escapeHtml(novel.originalTitle)}</p>` : ''}
+
+                  <div class="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs sm:text-sm text-slate-200 mt-4 max-w-md mx-auto sm:mx-0">
+                    <div><span class="text-slate-400">Author:</span> ${escapeHtml(novel.author || '-')}</div>
+                    <div><span class="text-slate-400">Artist:</span> ${escapeHtml(novel.artist || '-')}</div>
+                    <div><span class="text-slate-400">Views:</span> ${(Number(novel.views) || 0).toLocaleString()}</div>
+                    <div><span class="text-slate-400">Status:</span> ${escapeHtml(novel.status || 'On Going')}</div>
+                  </div>
+
+                  ${novel.websiteUrl ? `
+                    <div class="mt-2.5 text-xs text-blue-300 truncate">
+                      <span class="text-slate-400">Website:</span>
+                      <a href="${escapeHtml(novel.websiteUrl)}" target="_blank" rel="noopener noreferrer" class="underline hover:text-blue-200 inline-flex items-center gap-1 ml-1">
+                        ${escapeHtml(novel.websiteUrl)} ${icons.external}
+                      </a>
+                    </div>
+                  ` : ''}
+                  ${novel.geminiUrl ? `
+                    <div class="mt-1 text-xs text-emerald-300 truncate">
+                      <span class="text-slate-400">Gemini Chat:</span>
+                      <a href="${escapeHtml(novel.geminiUrl)}" target="_blank" rel="noopener noreferrer" class="underline hover:text-emerald-200 inline-flex items-center gap-1 ml-1">
+                        เปิดแชทที่แปลไว้ ${icons.external}
+                      </a>
+                    </div>
+                  ` : ''}
+
+                  <div class="mt-4 bg-black/35 backdrop-blur-xs border border-white/10 rounded-2xl p-3.5 text-left text-sm leading-relaxed text-slate-200">
+                    <p>${escapeHtml(shownSynopsis)}</p>
+                    ${isLongSynopsis ? `
+                      <button data-action="toggle-synopsis" class="mt-1.5 text-xs font-semibold text-blue-400 hover:text-blue-300">
+                        ${state.synopsisExpanded ? 'ย่อลง ▲' : 'อ่านเพิ่มเติม ▼'}
+                      </button>
+                    ` : ''}
+                  </div>
+
+                  <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-4">
+                    <button data-action="toggle-fav" data-novel-id="${escapeHtml(novel.id)}" class="px-4 py-2 rounded-full text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition ${novel.isFavorite ? 'bg-rose-600 text-white' : 'bg-blue-600 hover:bg-blue-500 text-white'}">
+                      ${novel.isFavorite ? icons.heartSolid : icons.heart}
+                      <span>${novel.isFavorite ? 'อยู่ในคลังโปรด' : 'เพิ่มในคลังโปรด'}</span>
+                    </button>
+                    <button data-action="open-new-chapter" data-novel-id="${escapeHtml(novel.id)}" class="px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold inline-flex items-center gap-1.5 transition">
+                      ${icons.plus}
+                      <span>เพิ่มตอนใหม่</span>
+                    </button>
+                    <button data-action="open-edit-novel" data-novel-id="${escapeHtml(novel.id)}" class="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm inline-flex items-center gap-1 transition">
+                      ${icons.edit} <span>แก้ไข</span>
+                    </button>
+                    <button data-action="export-novel-txt" data-novel-id="${escapeHtml(novel.id)}" class="px-3.5 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs sm:text-sm inline-flex items-center gap-1 transition">
+                      ${icons.download} <span>TXT</span>
+                    </button>
+                    <button data-action="confirm-delete-novel" data-novel-id="${escapeHtml(novel.id)}" class="px-3.5 py-2 rounded-full bg-rose-500/20 hover:bg-rose-600 text-rose-200 hover:text-white text-xs sm:text-sm inline-flex items-center gap-1 transition">
+                      ${icons.trash} <span>ลบเรื่อง</span>
+                    </button>
+                  </div>
+
+                  ${(novel.tags || []).length > 0 ? `
+                    <div class="flex flex-wrap justify-center sm:justify-start gap-1.5 mt-4">
+                      ${(novel.tags || []).map(tag => `
+                        <span class="px-3 py-1 rounded-full text-xs bg-white/10 border border-white/15 text-slate-200">${escapeHtml(tag)}</span>
+                      `).join('')}
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Chapter List Section (Nekopost Capsule Style) -->
+          <section class="max-w-4xl mx-auto px-4 py-6">
+            <div class="app-surface border rounded-3xl p-4 sm:p-5">
+              <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                <div class="flex items-center gap-2.5">
+                  <h2 class="text-lg font-bold">Chapter List</h2>
+                  <span class="px-2.5 py-0.5 rounded-full text-xs app-pill border">${chapters.length} ตอน</span>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <button data-action="toggle-chapter-view" class="p-2 rounded-xl app-pill border hover:border-blue-500/60 transition" title="สลับมุมมองรายการ/กริด">
+                    ${state.chapterViewMode === 'capsule' ? icons.grid : icons.list}
+                  </button>
+                  <button data-action="toggle-chapter-sort" class="px-2.5 py-2 rounded-xl app-pill border text-xs font-medium inline-flex items-center gap-1 hover:border-blue-500/60 transition">
+                    ${icons.sort}
+                    <span>${state.chapterSortAsc ? 'เก่า→ใหม่' : 'ใหม่→เก่า'}</span>
+                  </button>
+                </div>
+              </div>
+
+              ${chapters.length === 0 ? `
+                <div class="text-center py-10">
+                  <p class="text-sm app-muted mb-3">ยังไม่มีตอนในเรื่องนี้ กดปุ่มด้านล่างเพื่อวางคำแปลจาก Gemini ได้เลย</p>
+                  <button data-action="open-new-chapter" data-novel-id="${escapeHtml(novel.id)}" class="px-4 py-2 rounded-full bg-blue-600 text-white text-sm font-semibold">+ เพิ่มตอนแรก</button>
+                </div>
+              ` : state.chapterViewMode === 'capsule' ? `
+                <div class="space-y-2.5">
+                  ${chapters.map(ch => {
+                    const imgCnt = countImagesInContent(ch.content);
+                    return `
+                      <div class="app-recessed border rounded-full p-2 pr-3 flex items-center justify-between gap-3 hover:border-blue-500/60 transition group">
+                        <button data-action="open-reader" data-novel-id="${escapeHtml(novel.id)}" data-chapter-id="${escapeHtml(ch.id)}" class="flex-1 min-w-0 flex items-center gap-3 text-left">
+                          <img src="${escapeHtml(cover)}" alt="" class="w-10 h-10 rounded-full object-cover shrink-0 border app-border" />
+                          <div class="min-w-0 flex-1">
+                            <div class="text-sm font-semibold truncate group-hover:text-blue-400 transition">
+                              Ch.${escapeHtml(ch.number)} - ${escapeHtml(ch.title || ('ตอนที่ ' + ch.number))}
+                            </div>
+                            <div class="text-[11px] app-muted flex flex-wrap items-center gap-x-2">
+                              <span>${escapeHtml(ch.statusNote || 'แปลส่วนตัว')}</span>
+                              ${imgCnt > 0 ? `<span class="text-blue-400">· ${imgCnt} รูป</span>` : ''}
+                              <span>· ${formatRelativeTime(ch.updatedAt)}</span>
+                            </div>
+                          </div>
+                        </button>
+                        <div class="flex items-center gap-1 shrink-0">
+                          <button data-action="open-edit-chapter" data-novel-id="${escapeHtml(novel.id)}" data-chapter-id="${escapeHtml(ch.id)}" class="p-1.5 rounded-full hover:bg-white/10 app-muted hover:text-white transition" title="แก้ไขตอน">
+                            ${icons.edit}
+                          </button>
+                          <button data-action="confirm-delete-chapter" data-novel-id="${escapeHtml(novel.id)}" data-chapter-id="${escapeHtml(ch.id)}" class="p-1.5 rounded-full hover:bg-rose-500/20 app-muted hover:text-rose-400 transition" title="ลบตอน">
+                            ${icons.trash}
+                          </button>
+                        </div>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              ` : `
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  ${chapters.map(ch => `
+                    <div class="app-recessed border rounded-2xl p-3 flex flex-col justify-between gap-2 hover:border-blue-500/60 transition">
+                      <button data-action="open-reader" data-novel-id="${escapeHtml(novel.id)}" data-chapter-id="${escapeHtml(ch.id)}" class="text-left">
+                        <div class="text-xs font-bold text-blue-400">Ch.${escapeHtml(ch.number)}</div>
+                        <div class="text-sm font-semibold line-clamp-2 mt-0.5">${escapeHtml(ch.title || ('ตอนที่ ' + ch.number))}</div>
+                      </button>
+                      <div class="flex items-center justify-between text-[11px] app-muted pt-2 border-t app-border">
+                        <span>${formatRelativeTime(ch.updatedAt)}</span>
+                        <div class="flex items-center gap-1">
+                          <button data-action="open-edit-chapter" data-novel-id="${escapeHtml(novel.id)}" data-chapter-id="${escapeHtml(ch.id)}" class="p-1 rounded hover:bg-white/10">${icons.edit}</button>
+                          <button data-action="confirm-delete-chapter" data-novel-id="${escapeHtml(novel.id)}" data-chapter-id="${escapeHtml(ch.id)}" class="p-1 rounded hover:bg-rose-500/20 hover:text-rose-400">${icons.trash}</button>
+                        </div>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              `}
+            </div>
+          </section>
+        </main>
+      `;
+    }
+
+    function renderInlineImageFigure(src, caption = '', size = 'fit') {
+      const widthCls = size === 'full' ? 'w-full' : size === 'small' ? 'max-w-xs mx-auto' : 'max-w-full sm:max-w-2xl mx-auto';
+      const safeSrc = escapeHtml(src);
+      const safeCap = escapeHtml(caption);
+      return `
+        <figure class="my-6 ${widthCls} text-center group">
+          <div class="relative inline-block w-full rounded-2xl overflow-hidden border border-white/10 bg-black/25 shadow-lg cursor-zoom-in"
+            data-action="open-lightbox" data-src="${safeSrc}" data-caption="${safeCap}">
+            <img src="${safeSrc}" alt="${safeCap || 'ภาพประกอบนิยาย'}" referrerpolicy="no-referrer" loading="lazy"
+              class="w-full h-auto max-h-[82vh] object-contain mx-auto transition duration-200 group-hover:scale-[1.01]"
+              onerror="this.parentElement.innerHTML='<div class=&quot;p-5 text-xs text-amber-300 bg-amber-500/10 rounded-xl border border-amber-500/30&quot;>⚠️ โหลดรูปจากลิงก์ภายนอกไม่สำเร็จ — แนะนำให้ Copy รูปต้นฉบับแล้วกด Ctrl+V วางในหน้าแก้ไขตอนแทนครับ</div>'" />
+            <div class="absolute bottom-2.5 right-2.5 opacity-0 group-hover:opacity-100 transition bg-black/65 text-white px-2.5 py-1 rounded-full text-[11px] flex items-center gap-1">
+              ${icons.zoomIn} <span>ซูม</span>
+            </div>
+          </div>
+          ${safeCap ? `<figcaption class="mt-2 text-xs opacity-70 px-2">${safeCap}</figcaption>` : ''}
+        </figure>
+      `;
+    }
+
+    function renderChapterContentHtml(content) {
+      const lines = (content || '').replace(/\r\n/g, '\n').split('\n');
+      const blocks = [];
+      for (const raw of lines) {
+        const line = raw.trim();
+        if (!line) continue;
+
+        const tagMatch = line.match(/^\[\[IMG:([^\]]+)\]\]$/);
+        if (tagMatch) {
+          const id = tagMatch[1].trim();
+          const img = state.editorImages.find(x => x.id === id) || state.chapterImages[id];
+          if (img) {
+            blocks.push(renderInlineImageFigure(img.src, img.caption, img.size || 'fit'));
+          } else {
+            blocks.push(`<div class="my-4 p-3 rounded-xl border border-dashed border-amber-500/40 text-amber-400 text-xs text-center">ไม่พบข้อมูลรูปภาพ (${escapeHtml(id)})</div>`);
+          }
+          continue;
+        }
+
+        const mdMatch = line.match(/^!\[([^\]]*)\]\(([^)]+)\)$/);
+        if (mdMatch) {
+          blocks.push(renderInlineImageFigure(mdMatch[2].trim(), mdMatch[1].trim(), 'fit'));
+          continue;
+        }
+
+        if (/^(\*{3,}|-{3,}|•\s*•\s*•)$/.test(line)) {
+          blocks.push('<p class="scene-break">✦ ✦ ✦</p>');
+          continue;
+        }
+
+        const safe = escapeHtml(line).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+        blocks.push(`<p style="margin-bottom:${state.prefs.paragraphSpacing}px;">${safe}</p>`);
+      }
+      return blocks.join('') || '<p class="opacity-60 text-center py-10">ตอนนี้ยังไม่มีเนื้อหา</p>';
+    }
+
+    function renderChapterEditorView() {
+      const novel = getNovelById(state.editorNovelId);
+      if (!novel) {
+        state.view = 'library';
+        return renderLibraryView();
+      }
+      const f = state.editorForm;
+      const charCount = (f.content || '').length;
+      const paraCount = (f.content || '').split(/\n+/).filter(l => l.trim()).length;
+      const imgCount = Math.max(state.editorImages.length, countImagesInContent(f.content));
+
+      return `
+        <main class="max-w-3xl w-full mx-auto px-4 py-5 flex-1 animate-fade-in">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+            <button data-action="cancel-chapter-editor" class="inline-flex items-center gap-1.5 text-sm app-muted hover:text-white transition">
+              ${icons.back}
+              <span>ยกเลิก / กลับ</span>
+            </button>
+            <div class="flex items-center gap-2">
+              <button data-action="toggle-editor-preview" class="px-3.5 py-2 rounded-full app-pill border text-xs sm:text-sm font-medium inline-flex items-center gap-1.5 hover:border-blue-500/60 transition">
+                ${icons.eye}
+                <span>${state.editorPreview ? 'กลับไปแก้ไข' : 'ดูตัวอย่างหน้าอ่าน'}</span>
+              </button>
+              <button data-action="save-chapter" class="px-5 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-sm font-semibold shadow-lg transition">
+                บันทึกตอน
+              </button>
+            </div>
+          </div>
+
+          <section class="app-surface border rounded-3xl p-4 sm:p-5 space-y-4">
+            <div>
+              <h1 class="text-lg font-bold">${state.editorMode === 'edit' ? 'แก้ไขตอน' : 'เพิ่มตอนใหม่'}</h1>
+              <p class="text-xs app-muted">เรื่อง: ${escapeHtml(novel.title)}</p>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+              <div>
+                <label class="block text-xs app-muted mb-1">เลขตอน</label>
+                <input id="ch-num-input" type="number" step="0.1" value="${escapeHtml(f.number)}"
+                  class="w-full px-3 py-2 rounded-xl app-recessed border text-sm focus:outline-none focus:border-blue-500" />
+              </div>
+              <div class="sm:col-span-3">
+                <label class="block text-xs app-muted mb-1">ชื่อตอน</label>
+                <input id="ch-title-input" type="text" value="${escapeHtml(f.title)}" placeholder="เช่น ราวกับจะฟันได้แม้กระทั่งวิญญาณ"
+                  class="w-full px-3 py-2 rounded-xl app-recessed border text-sm focus:outline-none focus:border-blue-500" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs app-muted mb-1">สถานะ / หมายเหตุสั้นๆ</label>
+                <input id="ch-note-input" type="text" value="${escapeHtml(f.statusNote)}" placeholder="เช่น เกลาคำแล้ว, ฉบับร่าง"
+                  class="w-full px-3 py-2 rounded-xl app-recessed border text-sm focus:outline-none focus:border-blue-500" />
+              </div>
+              <div>
+                <label class="block text-xs app-muted mb-1">ลิงก์แชท Gemini อ้างอิง (ไม่บังคับ)</label>
+                <input id="ch-gemini-input" type="url" value="${escapeHtml(f.geminiUrl)}" placeholder="https://gemini.google.com/..."
+                  class="w-full px-3 py-2 rounded-xl app-recessed border text-sm focus:outline-none focus:border-blue-500" />
+              </div>
+            </div>
+
+            <!-- Helper Toolbar -->
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t app-border">
+              <div class="flex flex-wrap gap-1.5">
+                <button data-action="open-insert-image" class="px-3 py-1.5 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow transition">
+                  ${icons.image} <span>+ แทรกรูปภาพ</span>
+                </button>
+                <button data-action="fmt-auto" class="px-3 py-1.5 rounded-full app-pill border text-xs font-medium inline-flex items-center gap-1 hover:border-blue-500/70 transition">
+                  ${icons.sparkle} <span>จัดย่อหน้าอัตโนมัติ</span>
+                </button>
+                <button data-action="fmt-md" class="px-3 py-1.5 rounded-full app-pill border text-xs font-medium hover:border-amber-400/70 transition">
+                  ล้างสัญลักษณ์ Markdown
+                </button>
+                <button data-action="fmt-space" class="px-3 py-1.5 rounded-full app-pill border text-xs font-medium hover:border-emerald-400/70 transition">
+                  เพิ่มเว้นบรรทัด
+                </button>
+              </div>
+              <span id="editor-counts" class="text-xs app-muted">${charCount.toLocaleString()} ตัวอักษร · ${paraCount} ย่อหน้า · ${imgCount} รูป</span>
+            </div>
+
+            ${state.editorPreview ? `
+              <div class="reader-theme-${state.prefs.readerTheme} rounded-2xl border p-6 sm:p-8 reader-prose"
+                style="font-family:${getFontCss(state.prefs.readerFont)}; font-size:${state.prefs.fontSize}px; line-height:${state.prefs.lineHeight};">
+                ${renderChapterContentHtml(f.content)}
+              </div>
+            ` : `
+              <div id="editor-dropzone" class="relative rounded-2xl transition ${state.isDragOverEditor ? 'ring-2 ring-blue-500' : ''}">
+                <textarea id="ch-content-input" rows="16" placeholder="วางเนื้อหาที่แปลจาก Gemini ที่นี่... (กด Ctrl+V วางรูปภาพ หรือลากไฟล์รูปมาวางได้เลยครับ)"
+                  class="w-full p-4 rounded-2xl app-recessed border text-[17px] leading-[1.85] focus:outline-none focus:border-blue-500 resize-y">${escapeHtml(f.content)}</textarea>
+                ${state.isDragOverEditor ? `
+                  <div class="pointer-events-none absolute inset-0 rounded-2xl bg-blue-600/20 flex items-center justify-center border-2 border-dashed border-blue-400">
+                    <span class="px-4 py-2 rounded-full bg-blue-600 text-white text-sm font-semibold shadow-xl">ปล่อยไฟล์รูปเพื่อแทรกลงตอนนี้</span>
+                  </div>
+                ` : ''}
+              </div>
+              <p class="text-[11px] app-muted">รองรับ: กด <strong>Ctrl+V</strong> วางภาพ/Screenshot หรือก๊อปปี้ข้อความผสมรูปภาพจากเว็บนิยาย, ลากไฟล์รูปมาวาง, หรือใช้โค้ด <code>![คำอธิบาย](https://...)</code></p>
+            `}
+
+            <!-- Inline Image Manager -->
+            ${state.editorImages.length > 0 ? `
+              <div class="pt-4 border-t app-border space-y-3">
+                <h2 class="text-sm font-bold flex items-center gap-1.5">${icons.image} <span>รูปภาพในตอนนี้ (${state.editorImages.length} รูป)</span></h2>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  ${state.editorImages.map(img => `
+                    <div class="app-recessed border rounded-2xl p-2.5 flex gap-3 items-start">
+                      <img src="${escapeHtml(img.src)}" alt="" referrerpolicy="no-referrer"
+                        class="w-16 h-16 rounded-xl object-cover shrink-0 bg-slate-900 border app-border cursor-zoom-in"
+                        data-action="open-lightbox" data-src="${escapeHtml(img.src)}" data-caption="${escapeHtml(img.caption || '')}" />
+                      <div class="flex-1 min-w-0 space-y-1.5">
+                        <input type="text" data-img-caption="${escapeHtml(img.id)}" value="${escapeHtml(img.caption || '')}" placeholder="คำอธิบายใต้ภาพ"
+                          class="w-full px-2.5 py-1 rounded-lg app-surface border text-xs focus:outline-none focus:border-blue-500" />
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          <select data-img-size="${escapeHtml(img.id)}" class="px-2 py-1 rounded-lg app-surface border text-[11px] focus:outline-none">
+                            <option value="fit" ${img.size === 'fit' ? 'selected' : ''}>พอดีกรอบ</option>
+                            <option value="full" ${img.size === 'full' ? 'selected' : ''}>เต็มความกว้าง</option>
+                            <option value="small" ${img.size === 'small' ? 'selected' : ''}>เล็ก</option>
+                          </select>
+                          <button type="button" data-action="reinsert-img-tag" data-img-id="${escapeHtml(img.id)}" class="px-2 py-1 rounded-lg app-pill border text-[11px] inline-flex items-center gap-1 hover:border-blue-500">
+                            ${icons.copy} แทรกแท็กซ้ำ
+                          </button>
+                          <button type="button" data-action="remove-editor-img" data-img-id="${escapeHtml(img.id)}" class="px-2 py-1 rounded-lg app-pill border text-[11px] text-rose-400 hover:bg-rose-500/15">
+                            ลบ
+                          </button>
+                        </div>
+                        <div class="text-[10px] app-muted truncate"><code>[[IMG:${escapeHtml(img.id)}]]</code> ${img.sizeKB ? '· ' + img.sizeKB + ' KB' : img.isExternal ? '· URL' : ''}</div>
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+              </div>
+            ` : ''}
+          </section>
+        </main>
+      `;
+    }
+
+    function renderReaderView() {
+      const novel = getNovelById(state.readerNovelId);
+      const chapters = novel ? getChaptersForNovel(novel.id, true) : [];
+      const currentIdx = chapters.findIndex(c => c.id === state.readerChapterId);
+      const ch = currentIdx >= 0 ? chapters[currentIdx] : null;
+      if (!novel || !ch) {
+        state.view = 'library';
+        return renderLibraryView();
+      }
+      const prevCh = currentIdx > 0 ? chapters[currentIdx - 1] : null;
+      const nextCh = currentIdx < chapters.length - 1 ? chapters[currentIdx + 1] : null;
+      const widthObj = WIDTH_OPTIONS.find(w => w.id === state.prefs.readerWidth) || WIDTH_OPTIONS[1];
+
+      return `
+        <div class="min-h-screen flex flex-col reader-theme-${state.prefs.readerTheme} transition-colors duration-200">
+          <!-- Slim Sticky Reader Header -->
+          <header class="sticky top-0 z-40 border-b border-current/10 backdrop-blur-md bg-inherit/90">
+            <div class="max-w-4xl mx-auto px-3 sm:px-4 h-13 py-2 flex items-center justify-between gap-2">
+              <button data-action="open-novel" data-novel-id="${escapeHtml(novel.id)}" class="inline-flex items-center gap-1 text-xs sm:text-sm font-medium opacity-80 hover:opacity-100 shrink-0">
+                ${icons.back}
+                <span class="hidden sm:inline">สารบัญ</span>
+              </button>
+              <select id="reader-chapter-select" class="max-w-[55vw] sm:max-w-sm px-2.5 py-1 rounded-xl bg-black/15 border border-current/15 text-xs sm:text-sm truncate focus:outline-none">
+                ${chapters.map(item => `
+                  <option value="${escapeHtml(item.id)}" ${item.id === ch.id ? 'selected' : ''} class="text-slate-900 bg-white">
+                    Ch.${escapeHtml(item.number)} - ${escapeHtml(item.title || ('ตอนที่ ' + item.number))}
+                  </option>
+                `).join('')}
+              </select>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button data-action="toggle-reader-settings" class="px-2.5 py-1 rounded-xl bg-black/15 border border-current/15 text-xs sm:text-sm font-bold hover:bg-black/25 transition">Aa</button>
+                <button data-action="open-edit-chapter" data-novel-id="${escapeHtml(novel.id)}" data-chapter-id="${escapeHtml(ch.id)}" class="p-1.5 rounded-xl bg-black/15 border border-current/15 hover:bg-black/25 transition" title="แก้ไขตอนนี้">
+                  ${icons.edit}
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <!-- Reader Content -->
+          <main class="${widthObj.cls} w-full mx-auto px-5 sm:px-8 py-8 flex-1 reader-prose"
+            style="font-family:${getFontCss(state.prefs.readerFont)}; font-size:${state.prefs.fontSize}px; line-height:${state.prefs.lineHeight};">
+            <div class="mb-8 text-center">
+              <div class="text-xs opacity-60 mb-1">${escapeHtml(novel.title)}</div>
+              <h1 class="text-xl sm:text-2xl font-bold">Ch.${escapeHtml(ch.number)} — ${escapeHtml(ch.title || ('ตอนที่ ' + ch.number))}</h1>
+            </div>
+            ${renderChapterContentHtml(ch.content)}
+          </main>
+
+          <!-- Bottom Navigation -->
+          <footer class="max-w-2xl w-full mx-auto px-4 pb-10 pt-4 flex items-center justify-between gap-3">
+            ${prevCh ? `
+              <button data-action="open-reader" data-novel-id="${escapeHtml(novel.id)}" data-chapter-id="${escapeHtml(prevCh.id)}"
+                class="flex-1 py-2.5 px-4 rounded-full bg-black/15 border border-current/15 text-xs sm:text-sm font-semibold hover:bg-black/25 transition truncate">
+                ← ตอนที่ ${escapeHtml(prevCh.number)}
+              </button>
+            ` : '<div class="flex-1"></div>'}
+            <button data-action="open-novel" data-novel-id="${escapeHtml(novel.id)}" class="py-2.5 px-4 rounded-full bg-black/15 border border-current/15 text-xs sm:text-sm font-medium hover:bg-black/25 transition">
+              สารบัญ
+            </button>
+            ${nextCh ? `
+              <button data-action="open-reader" data-novel-id="${escapeHtml(novel.id)}" data-chapter-id="${escapeHtml(nextCh.id)}"
+                class="flex-1 py-2.5 px-4 rounded-full bg-blue-600 text-white text-xs sm:text-sm font-semibold hover:bg-blue-500 transition truncate">
+                ตอนที่ ${escapeHtml(nextCh.number)} →
+              </button>
+            ` : '<div class="flex-1"></div>'}
+          </footer>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 8. MODALS & DRAWERS
+    // =========================================================================
+    function renderDrawer() {
+      if (!state.drawerOpen) return '';
+      return `
+        <div class="fixed inset-0 z-50 flex">
+          <div data-action="close-drawer" class="fixed inset-0 bg-black/60 backdrop-blur-xs"></div>
+          <aside class="relative z-10 w-72 max-w-[85vw] app-surface border-r h-full p-5 flex flex-col gap-4 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between pb-3 border-b app-border">
+              <span class="font-bold text-base">เมนูคลังนิยาย</span>
+              <button data-action="close-drawer" class="p-1.5 rounded-full hover:bg-white/10">${icons.close}</button>
+            </div>
+            <div class="space-y-2 text-sm">
+              <button data-action="export-json" class="w-full px-3.5 py-2.5 rounded-2xl app-pill border flex items-center gap-2.5 hover:border-blue-500 transition">
+                ${icons.download} <span>สำรองข้อมูลทั้งหมด (.json)</span>
+              </button>
+              <button data-action="trigger-import-json" class="w-full px-3.5 py-2.5 rounded-2xl app-pill border flex items-center gap-2.5 hover:border-blue-500 transition">
+                ${icons.upload} <span>นำเข้าไฟล์สำรอง (.json)</span>
+              </button>
+            </div>
+            <div class="mt-auto app-recessed border rounded-2xl p-3.5 text-xs space-y-1.5">
+              <div class="font-semibold">สถานะการจัดเก็บข้อมูล</div>
+              <div class="flex items-center gap-2">
+                <span class="w-2.5 h-2.5 rounded-full ${state.syncMode === 'cloud' ? 'bg-emerald-400' : 'bg-amber-400'}"></span>
+                <span>${state.syncMode === 'cloud' ? 'ซิงค์คลาวด์ Firebase แล้ว' : 'เก็บในเครื่อง (localStorage)'}</span>
+              </div>
+              <div class="app-muted">นิยาย: ${state.novels.length} เรื่อง · รูปภาพ: ${Object.keys(state.chapterImages).length} รูป</div>
+            </div>
+          </aside>
+        </div>
+      `;
+    }
+
+    function renderReaderSettingsModal() {
+      if (!state.readerSettingsOpen) return '';
+      return `
+        <div class="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div data-action="close-reader-settings" class="fixed inset-0 bg-black/55"></div>
+          <div class="relative z-10 w-full max-w-md app-surface border rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-base">ตั้งค่าหน้าอ่าน (Aa)</h3>
+              <button data-action="close-reader-settings" class="p-1.5 rounded-full hover:bg-white/10">${icons.close}</button>
+            </div>
+
+            <div>
+              <label class="block text-xs app-muted mb-2">ธีมสี</label>
+              <div class="grid grid-cols-4 gap-2">
+                ${READER_THEMES.map(t => `
+                  <button data-action="set-reader-theme" data-theme="${t.id}"
+                    class="py-2 rounded-xl border text-xs font-semibold transition ${state.prefs.readerTheme === t.id ? 'ring-2 ring-blue-500 border-blue-500' : 'app-border'}"
+                    style="background:${t.bg}; color:${t.fg};">${t.label}</button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs app-muted mb-2">ฟอนต์ภาษาไทย</label>
+              <div class="grid grid-cols-2 gap-2">
+                ${FONT_OPTIONS.map(f => `
+                  <button data-action="set-reader-font" data-font="${f.id}"
+                    class="py-2 px-3 rounded-xl border text-xs font-medium transition ${state.prefs.readerFont === f.id ? 'bg-blue-600 text-white border-blue-500' : 'app-pill'}"
+                    style="font-family:${f.css};">${f.label}</button>
+                `).join('')}
+              </div>
+            </div>
+
+            <div class="space-y-3">
+              <div>
+                <div class="flex justify-between text-xs mb-1"><span>ขนาดตัวอักษร</span><span>${state.prefs.fontSize}px</span></div>
+                <input id="pref-font-size" type="range" min="14" max="28" step="1" value="${state.prefs.fontSize}" class="w-full accent-blue-600" />
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1"><span>ระยะห่างบรรทัด</span><span>${state.prefs.lineHeight}</span></div>
+                <input id="pref-line-height" type="range" min="1.5" max="2.4" step="0.1" value="${state.prefs.lineHeight}" class="w-full accent-blue-600" />
+              </div>
+              <div>
+                <div class="flex justify-between text-xs mb-1"><span>ระยะห่างย่อหน้า</span><span>${state.prefs.paragraphSpacing}px</span></div>
+                <input id="pref-para-spacing" type="range" min="8" max="36" step="2" value="${state.prefs.paragraphSpacing}" class="w-full accent-blue-600" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs app-muted mb-2">ความกว้างหน้าอ่าน</label>
+              <div class="grid grid-cols-3 gap-2">
+                ${WIDTH_OPTIONS.map(w => `
+                  <button data-action="set-reader-width" data-width="${w.id}"
+                    class="py-1.5 rounded-xl border text-xs font-semibold ${state.prefs.readerWidth === w.id ? 'bg-blue-600 text-white border-blue-500' : 'app-pill'}">${w.label}</button>
+                `).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderNovelModal() {
+      if (!state.novelModalOpen) return '';
+      const n = state.novelForm;
+      return `
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div data-action="close-novel-modal" class="fixed inset-0 bg-black/65 backdrop-blur-xs"></div>
+          <form id="novel-form" class="relative z-10 w-full max-w-lg max-h-[90vh] overflow-y-auto app-surface border rounded-3xl p-5 space-y-3.5 shadow-2xl animate-fade-in text-sm">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-base">${state.novelModalMode === 'edit' ? 'แก้ไขข้อมูลนิยาย' : 'เพิ่มนิยายเรื่องใหม่'}</h3>
+              <button type="button" data-action="close-novel-modal" class="p-1.5 rounded-full hover:bg-white/10">${icons.close}</button>
+            </div>
+            <div>
+              <label class="block text-xs app-muted mb-1">ชื่อเรื่องภาษาไทย *</label>
+              <input name="title" required value="${escapeHtml(n.title)}" class="w-full px-3 py-2 rounded-xl app-recessed border focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs app-muted mb-1">ชื่อต้นฉบับ (ญี่ปุ่น / อังกฤษ / จีน)</label>
+              <input name="originalTitle" value="${escapeHtml(n.originalTitle)}" class="w-full px-3 py-2 rounded-xl app-recessed border focus:outline-none focus:border-blue-500" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs app-muted mb-1">ผู้แต่ง (Author)</label>
+                <input name="author" value="${escapeHtml(n.author)}" class="w-full px-3 py-2 rounded-xl app-recessed border focus:outline-none focus:border-blue-500" />
+              </div>
+              <div>
+                <label class="block text-xs app-muted mb-1">ผู้วาด (Artist)</label>
+                <input name="artist" value="${escapeHtml(n.artist)}" class="w-full px-3 py-2 rounded-xl app-recessed border focus:outline-none focus:border-blue-500" />
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs app-muted mb-1">สถานะ</label>
+                <select name="status" class="w-full px-3 py-2 rounded-xl app-recessed border focus:outline-none focus:border-blue-500">
+                  <option value="On Going" ${n.status === 'On Going' ? 'selected' : ''}>On Going</option>
+                  <option value="Completed" ${n.status === 'Completed' ? 'selected' : ''}>Completed</option>
+                  <option value="Hiatus" ${n.status === 'Hiatus' ? 'selected' : ''}>Hiatus</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs app-muted mb-1">แท็ก (คั่นด้วยลูกน้ำ ,)</label>
+                <input name="tags" value="${escapeHtml(n.tags)}" placeholder="Action, Fantasy, Isekai" class="w-full px-3 py-2 rounded-xl app-recessed border focus:outline-none focus:border-blue-500" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs app-muted mb-1">รูปหน้าปก (วาง URL, อัปโหลด, หรือกด Ctrl+V วางรูป)</label>
+              <div class="flex gap-2">
+                <input id="novel-cover-url" name="coverUrl" value="${escapeHtml(n.coverUrl)}" placeholder="https://..." class="flex-1 px-3 py-2 rounded-xl app-recessed border focus:outline-none focus:border-blue-500" />
+                <label class="px-3 py-2 rounded-xl app-pill border cursor-pointer text-xs font-medium flex items-center hover:border-blue-500 shrink-0">
+                  อัปโหลด
+                  <input id="novel-cover-file" type="file" accept="image/*" class="hidden" />
+                </label>
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs app-muted mb-1">ลิงก์ต้นฉบับ (Website)</label>
+              <input name="websiteUrl" type="url" value="${escapeHtml(n.websiteUrl)}" placeholder="https://..." class="w-full px-3 py-2 rounded-xl app-recessed border focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs app-muted mb-1">ลิงก์แชท Gemini ที่ใช้แปล</label>
+              <input name="geminiUrl" type="url" value="${escapeHtml(n.geminiUrl)}" placeholder="https://gemini.google.com/..." class="w-full px-3 py-2 rounded-xl app-recessed border focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs app-muted mb-1">เรื่องย่อ</label>
+              <textarea name="synopsis" rows="3" class="w-full px-3 py-2 rounded-xl app-recessed border focus:outline-none focus:border-blue-500">${escapeHtml(n.synopsis)}</textarea>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+              <button type="button" data-action="close-novel-modal" class="px-4 py-2 rounded-full app-pill border text-xs">ยกเลิก</button>
+              <button type="submit" class="px-5 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs shadow">บันทึกนิยาย</button>
+            </div>
+          </form>
+        </div>
+      `;
+    }
+
+    function renderInsertImageModal() {
+      if (!state.insertImageModalOpen) return '';
+      const tab = state.insertImageTab;
+      return `
+        <div class="fixed inset-0 z-[105] flex items-center justify-center p-4">
+          <div data-action="close-insert-image" class="fixed inset-0 bg-black/65 backdrop-blur-xs"></div>
+          <div class="relative z-10 w-full max-w-md app-surface border rounded-3xl p-5 shadow-2xl animate-fade-in space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-base flex items-center gap-2">${icons.image} <span>แทรกรูปภาพประกอบในตอน</span></h3>
+              <button data-action="close-insert-image" class="p-1.5 rounded-full hover:bg-white/10">${icons.close}</button>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5 p-1 rounded-2xl app-recessed border">
+              <button data-action="set-img-tab" data-tab="upload" class="py-2 rounded-xl text-xs font-semibold ${tab === 'upload' ? 'bg-blue-600 text-white' : 'app-muted'}">อัปโหลดจากเครื่อง</button>
+              <button data-action="set-img-tab" data-tab="url" class="py-2 rounded-xl text-xs font-semibold ${tab === 'url' ? 'bg-blue-600 text-white' : 'app-muted'}">ลิงก์รูปภาพ (URL)</button>
+            </div>
+            ${tab === 'upload' ? `
+              <label class="block border-2 border-dashed app-border hover:border-blue-500 rounded-2xl p-8 text-center cursor-pointer transition">
+                <div class="text-3xl mb-2">🖼️</div>
+                <p class="text-sm font-semibold">คลิกเพื่อเลือกไฟล์รูปภาพ</p>
+                <p class="text-xs app-muted mt-1">เลือกได้หลายรูปพร้อมกัน ระบบจะย่อขนาดให้อัตโนมัติ</p>
+                <input id="editor-img-upload-input" type="file" accept="image/*" multiple class="hidden" />
+              </label>
+            ` : `
+              <div class="space-y-3 text-sm">
+                <div>
+                  <label class="block text-xs app-muted mb-1">ลิงก์รูปภาพ (https://...)</label>
+                  <input id="draft-img-url" type="url" value="${escapeHtml(state.insertImageDraftUrl)}" placeholder="https://example.com/image.jpg"
+                    class="w-full px-3 py-2 rounded-xl app-recessed border focus:outline-none focus:border-blue-500" />
+                </div>
+                ${state.insertImageDraftUrl ? `
+                  <div class="rounded-xl overflow-hidden border app-border bg-black/30 max-h-44 flex items-center justify-center">
+                    <img src="${escapeHtml(state.insertImageDraftUrl)}" referrerpolicy="no-referrer" class="max-h-44 w-auto object-contain" />
+                  </div>
+                ` : ''}
+                <div>
+                  <label class="block text-xs app-muted mb-1">คำอธิบายใต้ภาพ (ไม่บังคับ)</label>
+                  <input id="draft-img-caption" type="text" value="${escapeHtml(state.insertImageDraftCaption)}" placeholder="เช่น ภาพตัวละครตอนที่ 1"
+                    class="w-full px-3 py-2 rounded-xl app-recessed border focus:outline-none focus:border-blue-500" />
+                </div>
+                <div>
+                  <label class="block text-xs app-muted mb-1">ขนาดการแสดงผล</label>
+                  <select id="draft-img-size" class="w-full px-3 py-2 rounded-xl app-recessed border focus:outline-none">
+                    <option value="fit" ${state.insertImageDraftSize === 'fit' ? 'selected' : ''}>พอดีกรอบ</option>
+                    <option value="full" ${state.insertImageDraftSize === 'full' ? 'selected' : ''}>เต็มความกว้าง</option>
+                    <option value="small" ${state.insertImageDraftSize === 'small' ? 'selected' : ''}>ขนาดเล็ก</option>
+                  </select>
+                </div>
+                <div class="flex justify-end gap-2 pt-1">
+                  <button data-action="close-insert-image" class="px-4 py-2 rounded-full app-pill border text-xs">ยกเลิก</button>
+                  <button data-action="confirm-insert-url-img" class="px-4 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white font-semibold text-xs">แทรกรูปภาพ</button>
+                </div>
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAccountModal() {
+      if (!state.accountModalOpen) return '';
+      const isCloud = state.syncMode === 'cloud';
+      return `
+        <div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div data-action="close-account" class="fixed inset-0 bg-black/60 backdrop-blur-xs"></div>
+          <div class="relative z-10 w-full max-w-sm app-surface border rounded-3xl p-5 space-y-4 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-base">สถานะการซิงค์ข้อมูล</h3>
+              <button data-action="close-account" class="p-1.5 rounded-full hover:bg-white/10">${icons.close}</button>
+            </div>
+            <div class="app-recessed border rounded-2xl p-4 space-y-2 text-xs sm:text-sm">
+              <div class="flex items-center gap-2 font-semibold">
+                <span class="w-3 h-3 rounded-full ${isCloud ? 'bg-emerald-400' : 'bg-amber-400'}"></span>
+                <span>${isCloud ? 'เชื่อมต่อ Firebase Cloud แล้ว' : 'โหมดออฟไลน์ / เก็บในเครื่อง (localStorage)'}</span>
+              </div>
+              <p class="text-xs app-muted">
+                ${isCloud ? 'ข้อมูลนิยาย ตอน และรูปภาพจะถูกบันทึกขึ้นคลาวด์ส่วนตัวอัตโนมัติ' : 'ไม่พบการตั้งค่าคลาวด์หรือถูกบล็อก ข้อมูลทั้งหมดจะเก็บในเบราว์เซอร์นี้ แนะนำให้สำรองไฟล์ JSON เป็นระยะครับ'}
+              </p>
+            </div>
+            <div class="flex gap-2">
+              <button data-action="export-json" class="flex-1 py-2 rounded-full bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold">สำรองข้อมูล JSON</button>
+              <button data-action="close-account" class="px-4 py-2 rounded-full app-pill border text-xs">ปิด</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderConfirmModal() {
+      if (!state.confirmModal) return '';
+      return `
+        <div class="fixed inset-0 z-[120] flex items-center justify-center p-4">
+          <div data-action="cancel-confirm" class="fixed inset-0 bg-black/65 backdrop-blur-xs"></div>
+          <div class="relative z-10 w-full max-w-sm app-surface border rounded-3xl p-5 shadow-2xl animate-fade-in space-y-4">
+            <h3 class="font-bold text-base">${escapeHtml(state.confirmModal.title)}</h3>
+            <p class="text-sm app-muted">${escapeHtml(state.confirmModal.message)}</p>
+            <div class="flex justify-end gap-2">
+              <button data-action="cancel-confirm" class="px-4 py-2 rounded-full app-pill border text-xs">ยกเลิก</button>
+              <button data-action="execute-confirm" class="px-4 py-2 rounded-full bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs">ยืนยันลบ</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderLightboxModal() {
+      if (!state.lightbox) return '';
+      return `
+        <div class="fixed inset-0 z-[130] bg-black/92 backdrop-blur-sm flex flex-col items-center justify-center p-4 animate-fade-in" data-action="close-lightbox">
+          <button data-action="close-lightbox" class="fixed top-4 right-4 w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 text-white flex items-center justify-center" aria-label="ปิด">
+            ${icons.close}
+          </button>
+          <img src="${escapeHtml(state.lightbox.src)}" alt="${escapeHtml(state.lightbox.caption || '')}" referrerpolicy="no-referrer"
+            class="max-w-full max-h-[85vh] object-contain rounded-xl shadow-2xl" />
+          ${state.lightbox.caption ? `<p class="mt-3 text-sm text-slate-200 text-center max-w-2xl px-4">${escapeHtml(state.lightbox.caption)}</p>` : ''}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 9. MASTER RENDER & EVENTS
+    // =========================================================================
+    function render() {
+      const root = document.getElementById('app');
+      if (!root) return;
+
+      let html = '';
+      if (state.view === 'reader') {
+        html = renderReaderView();
+      } else {
+        html = renderTopNav();
+        if (state.view === 'library') html += renderLibraryView();
+        else if (state.view === 'novel') html += renderNovelDetailView();
+        else if (state.view === 'chapter-editor') html += renderChapterEditorView();
+      }
+
+      root.innerHTML =
+        html +
+        renderDrawer() +
+        renderReaderSettingsModal() +
+        renderNovelModal() +
+        renderInsertImageModal() +
+        renderAccountModal() +
+        renderConfirmModal() +
+        renderLightboxModal();
+
+      bindDynamicInputs();
+    }
+
+    async function handleAddImageFilesToEditor(files) {
+      const textarea = document.getElementById('ch-content-input');
+      let added = 0;
+      for (const file of files) {
+        if (!file.type || !file.type.startsWith('image/')) continue;
+        try {
+          const { dataUrl, sizeKB } = await compressImageFile(file, 1080, 0.82);
+          const id = genId('img');
+          const imgObj = {
+            id,
+            novelId: state.editorNovelId,
+            chapterId: state.editorChapterId || 'draft',
+            src: dataUrl,
+            caption: '',
+            size: 'fit',
+            isExternal: false,
+            sizeKB,
+            createdAt: Date.now()
+          };
+          state.editorImages.push(imgObj);
+          state.chapterImages[id] = imgObj;
+          insertAtCursor(textarea, '[[IMG:' + id + ']]');
+          added++;
+        } catch (err) {
+          showToast('เพิ่มรูปไม่สำเร็จ: ' + err.message, 'error');
+        }
+      }
+      if (added > 0) {
+        showToast('แทรกรูปภาพแล้ว ' + added + ' รูป', 'success');
+        render();
+      }
+    }
+
+    function bindDynamicInputs() {
+      const searchInp = document.getElementById('global-search-input');
+      if (searchInp) {
+        searchInp.oninput = (e) => {
+          state.searchQuery = e.target.value;
+          render();
+          const el = document.getElementById('global-search-input');
+          if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
+        };
+      }
+
+      const sortSel = document.getElementById('library-sort-select');
+      if (sortSel) sortSel.onchange = (e) => { state.sortBy = e.target.value; render(); };
+
+      const readerSel = document.getElementById('reader-chapter-select');
+      if (readerSel) {
+        readerSel.onchange = async (e) => {
+          state.readerChapterId = e.target.value;
+          const n = getNovelById(state.readerNovelId);
+          const ch = (state.chaptersByNovel[state.readerNovelId] || []).find(c => c.id === e.target.value);
+          if (n && ch) {
+            n.lastReadChapterId = ch.id;
+            n.lastReadChapterNum = ch.number;
+            await saveNovel(n, true);
+          }
+          window.scrollTo(0, 0);
+          render();
+        };
+      }
+
+      const prefSize = document.getElementById('pref-font-size');
+      if (prefSize) prefSize.oninput = (e) => { state.prefs.fontSize = Number(e.target.value); persistPrefs(); render(); };
+      const prefLH = document.getElementById('pref-line-height');
+      if (prefLH) prefLH.oninput = (e) => { state.prefs.lineHeight = Number(e.target.value); persistPrefs(); render(); };
+      const prefPS = document.getElementById('pref-para-spacing');
+      if (prefPS) prefPS.oninput = (e) => { state.prefs.paragraphSpacing = Number(e.target.value); persistPrefs(); render(); };
+
+      // Chapter Editor inputs
+      const chNum = document.getElementById('ch-num-input');
+      if (chNum) chNum.oninput = (e) => { state.editorForm.number = e.target.value; };
+      const chTitle = document.getElementById('ch-title-input');
+      if (chTitle) chTitle.oninput = (e) => { state.editorForm.title = e.target.value; };
+      const chNote = document.getElementById('ch-note-input');
+      if (chNote) chNote.oninput = (e) => { state.editorForm.statusNote = e.target.value; };
+      const chGem = document.getElementById('ch-gemini-input');
+      if (chGem) chGem.oninput = (e) => { state.editorForm.geminiUrl = e.target.value; };
+
+      const chContent = document.getElementById('ch-content-input');
+      if (chContent) {
+        chContent.oninput = (e) => {
+          state.editorForm.content = e.target.value;
+          const cnt = document.getElementById('editor-counts');
+          if (cnt) {
+            const c = e.target.value.length;
+            const p = e.target.value.split(/\n+/).filter(l => l.trim()).length;
+            const ic = Math.max(state.editorImages.length, countImagesInContent(e.target.value));
+            cnt.textContent = c.toLocaleString() + ' ตัวอักษร · ' + p + ' ย่อหน้า · ' + ic + ' รูป';
+          }
+        };
+
+        chContent.addEventListener('paste', async (e) => {
+          const cd = e.clipboardData;
+          if (!cd) return;
+
+          const files = [];
+          for (const item of cd.items || []) {
+            if (item.type && item.type.startsWith('image/')) {
+              const f = item.getAsFile();
+              if (f) files.push(f);
+            }
+          }
+          if (files.length > 0) {
+            e.preventDefault();
+            await handleAddImageFilesToEditor(files);
+            return;
+          }
+
+          const html = cd.getData('text/html');
+          if (html && /<img\s/i.test(html)) {
+            const docParser = new DOMParser().parseFromString(html, 'text/html');
+            const imgs = docParser.querySelectorAll('img');
+            if (imgs.length > 0) {
+              e.preventDefault();
+              let found = 0;
+              imgs.forEach(el => {
+                const src = el.getAttribute('src') || el.getAttribute('data-src');
+                if (src && /^https?:\/\//i.test(src)) {
+                  const id = genId('img');
+                  const imgObj = {
+                    id,
+                    novelId: state.editorNovelId,
+                    chapterId: state.editorChapterId || 'draft',
+                    src,
+                    caption: el.getAttribute('alt') || '',
+                    size: 'fit',
+                    isExternal: true,
+                    sizeKB: 0,
+                    createdAt: Date.now()
+                  };
+                  state.editorImages.push(imgObj);
+                  state.chapterImages[id] = imgObj;
+                  el.replaceWith(docParser.createTextNode('\n\n[[IMG:' + id + ']]\n\n'));
+                  found++;
+                }
+              });
+              const txt = (docParser.body.innerText || docParser.body.textContent || '').replace(/\n{3,}/g, '\n\n').trim();
+              if (txt) insertAtCursor(chContent, txt);
+              if (found > 0) showToast('ดึงข้อความและรูปภาพ ' + found + ' รูปจากเว็บแล้ว', 'success');
+              render();
+            }
+          }
+        });
+      }
+
+      const dropzone = document.getElementById('editor-dropzone');
+      if (dropzone) {
+        dropzone.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          if (!state.isDragOverEditor) { state.isDragOverEditor = true; render(); }
+        });
+        dropzone.addEventListener('dragleave', (e) => {
+          if (e.target === dropzone && state.isDragOverEditor) { state.isDragOverEditor = false; render(); }
+        });
+        dropzone.addEventListener('drop', async (e) => {
+          e.preventDefault();
+          state.isDragOverEditor = false;
+          const files = [...(e.dataTransfer?.files || [])].filter(f => f.type.startsWith('image/'));
+          if (files.length > 0) await handleAddImageFilesToEditor(files);
+          else render();
+        });
+      }
+
+      document.querySelectorAll('[data-img-caption]').forEach(inp => {
+        inp.oninput = (e) => {
+          const id = inp.dataset.imgCaption;
+          const obj = state.editorImages.find(x => x.id === id);
+          if (obj) obj.caption = e.target.value;
+          if (state.chapterImages[id]) state.chapterImages[id].caption = e.target.value;
+        };
+      });
+
+      document.querySelectorAll('[data-img-size]').forEach(sel => {
+        sel.onchange = (e) => {
+          const id = sel.dataset.imgSize;
+          const obj = state.editorImages.find(x => x.id === id);
+          if (obj) obj.size = e.target.value;
+          if (state.chapterImages[id]) state.chapterImages[id].size = e.target.value;
+        };
+      });
+
+      const uploadInp = document.getElementById('editor-img-upload-input');
+      if (uploadInp) {
+        uploadInp.onchange = async (e) => {
+          const files = [...(e.target.files || [])];
+          if (files.length > 0) {
+            state.insertImageModalOpen = false;
+            await handleAddImageFilesToEditor(files);
+          }
+        };
+      }
+      const draftUrl = document.getElementById('draft-img-url');
+      if (draftUrl) {
+        draftUrl.oninput = (e) => { state.insertImageDraftUrl = e.target.value; };
+        draftUrl.onblur = () => render();
+      }
+      const draftCap = document.getElementById('draft-img-caption');
+      if (draftCap) draftCap.oninput = (e) => { state.insertImageDraftCaption = e.target.value; };
+      const draftSize = document.getElementById('draft-img-size');
+      if (draftSize) draftSize.onchange = (e) => { state.insertImageDraftSize = e.target.value; };
+
+      // Novel Form submission + cover upload/paste
+      const novelForm = document.getElementById('novel-form');
+      if (novelForm) {
+        novelForm.onsubmit = async (e) => {
+          e.preventDefault();
+          const fd = new FormData(novelForm);
+          const isEdit = state.novelModalMode === 'edit';
+          const existing = isEdit ? getNovelById(state.novelForm.id) : null;
+          const tags = String(fd.get('tags') || '').split(',').map(s => s.trim()).filter(Boolean);
+          const novelObj = {
+            id: existing ? existing.id : genId('novel'),
+            title: String(fd.get('title') || '').trim(),
+            originalTitle: String(fd.get('originalTitle') || '').trim(),
+            author: String(fd.get('author') || '').trim(),
+            artist: String(fd.get('artist') || '').trim(),
+            status: String(fd.get('status') || 'On Going'),
+            websiteUrl: String(fd.get('websiteUrl') || '').trim(),
+            geminiUrl: String(fd.get('geminiUrl') || '').trim(),
+            tags,
+            synopsis: String(fd.get('synopsis') || '').trim(),
+            coverUrl: String(fd.get('coverUrl') || '').trim(),
+            views: existing ? (existing.views || 0) : 0,
+            isFavorite: existing ? !!existing.isFavorite : false,
+            lastReadChapterId: existing ? (existing.lastReadChapterId || null) : null,
+            lastReadChapterNum: existing ? (existing.lastReadChapterNum || null) : null,
+            createdAt: existing ? existing.createdAt : Date.now(),
+            updatedAt: Date.now()
+          };
+          await saveNovel(novelObj);
+          state.novelModalOpen = false;
+          render();
+        };
+      }
+
+      const coverFile = document.getElementById('novel-cover-file');
+      if (coverFile) {
+        coverFile.onchange = async (e) => {
+          const file = e.target.files?.[0];
+          if (!file) return;
+          try {
+            const { dataUrl, sizeKB } = await compressImageFile(file, 600, 0.82);
+            const inp = document.getElementById('novel-cover-url');
+            if (inp) inp.value = dataUrl;
+            showToast('ย่อรูปปกเรียบร้อย (' + sizeKB + ' KB)', 'success');
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        };
+      }
+
+      const coverUrlInp = document.getElementById('novel-cover-url');
+      if (coverUrlInp) {
+        coverUrlInp.addEventListener('paste', async (e) => {
+          for (const item of e.clipboardData?.items || []) {
+            if (item.type && item.type.startsWith('image/')) {
+              const file = item.getAsFile();
+              if (!file) continue;
+              e.preventDefault();
+              try {
+                const { dataUrl, sizeKB } = await compressImageFile(file, 600, 0.82);
+                coverUrlInp.value = dataUrl;
+                showToast('วางรูปปกเรียบร้อย (' + sizeKB + ' KB)', 'success');
+              } catch (err) {
+                showToast(err.message, 'error');
+              }
+              return;
+            }
+          }
+        });
+      }
+    }
+
+    // Global delegated click handler
+    document.addEventListener('click', async (e) => {
+      const target = e.target.closest('[data-action]');
+      if (!target) return;
+      const action = target.dataset.action;
+
+      switch (action) {
+        case 'open-drawer': state.drawerOpen = true; render(); break;
+        case 'close-drawer': state.drawerOpen = false; render(); break;
+        case 'open-account': state.accountModalOpen = true; render(); break;
+        case 'close-account': state.accountModalOpen = false; render(); break;
+        case 'toggle-search': state.searchOpen = !state.searchOpen; render(); break;
+        case 'toggle-ui-theme':
+          state.prefs.uiTheme = state.prefs.uiTheme === 'light' ? 'dark' : 'light';
+          persistPrefs();
+          render();
+          break;
+        case 'filter-fav':
+          state.view = 'library';
+          state.filterTab = state.filterTab === 'fav' ? 'all' : 'fav';
+          render();
+          break;
+        case 'set-filter': state.filterTab = target.dataset.tab; render(); break;
+        case 'go-library': state.view = 'library'; state.drawerOpen = false; window.scrollTo(0, 0); render(); break;
+
+        case 'open-novel':
+          state.selectedNovelId = target.dataset.novelId;
+          state.synopsisExpanded = false;
+          state.view = 'novel';
+          window.scrollTo(0, 0);
+          render();
+          break;
+
+        case 'toggle-fav': {
+          const n = getNovelById(target.dataset.novelId);
+          if (n) { n.isFavorite = !n.isFavorite; await saveNovel(n, true); render(); }
+          break;
+        }
+        case 'toggle-synopsis': state.synopsisExpanded = !state.synopsisExpanded; render(); break;
+        case 'toggle-chapter-view': state.chapterViewMode = state.chapterViewMode === 'capsule' ? 'grid' : 'capsule'; render(); break;
+        case 'toggle-chapter-sort': state.chapterSortAsc = !state.chapterSortAsc; render(); break;
+
+        case 'continue-reading': {
+          const nid = target.dataset.novelId;
+          const n = getNovelById(nid);
+          const chs = getChaptersForNovel(nid, true);
+          if (chs.length === 0) {
+            state.selectedNovelId = nid;
+            state.view = 'novel';
+            showToast('เรื่องนี้ยังไม่มีตอน กดเพิ่มตอนใหม่ได้เลย', 'info');
+            render();
+            break;
+          }
+          const targetCh = chs.find(c => c.id === n?.lastReadChapterId) || chs[0];
+          state.readerNovelId = nid;
+          state.readerChapterId = targetCh.id;
+          state.view = 'reader';
+          window.scrollTo(0, 0);
+          render();
+          break;
+        }
+
+        case 'open-reader': {
+          const nid = target.dataset.novelId;
+          const cid = target.dataset.chapterId;
+          const n = getNovelById(nid);
+          const ch = (state.chaptersByNovel[nid] || []).find(c => c.id === cid);
+          if (n && ch) {
+            n.lastReadChapterId = ch.id;
+            n.lastReadChapterNum = ch.number;
+            await saveNovel(n, true);
+          }
+          state.readerNovelId = nid;
+          state.readerChapterId = cid;
+          state.view = 'reader';
+          window.scrollTo(0, 0);
+          render();
+          break;
+        }
+
+        case 'toggle-reader-settings': state.readerSettingsOpen = !state.readerSettingsOpen; render(); break;
+        case 'close-reader-settings': state.readerSettingsOpen = false; render(); break;
+        case 'set-reader-theme': state.prefs.readerTheme = target.dataset.theme; persistPrefs(); render(); break;
+        case 'set-reader-font': state.prefs.readerFont = target.dataset.font; persistPrefs(); render(); break;
+        case 'set-reader-width': state.prefs.readerWidth = target.dataset.width; persistPrefs(); render(); break;
+
+        case 'open-new-novel':
+          state.novelModalMode = 'new';
+          state.novelForm = { id: '', title: '', originalTitle: '', author: '', artist: '', status: 'On Going', websiteUrl: '', geminiUrl: '', tags: '', synopsis: '', coverUrl: '' };
+          state.novelModalOpen = true;
+          render();
+          break;
+
+        case 'open-edit-novel': {
+          const n = getNovelById(target.dataset.novelId);
+          if (!n) break;
+          state.novelModalMode = 'edit';
+          state.novelForm = { ...n, tags: (n.tags || []).join(', ') };
+          state.novelModalOpen = true;
+          render();
+          break;
+        }
+        case 'close-novel-modal': state.novelModalOpen = false; render(); break;
+
+        case 'open-new-chapter': {
+          const nid = target.dataset.novelId;
+          state.editorMode = 'new';
+          state.editorNovelId = nid;
+          state.editorChapterId = null;
+          state.editorPreview = false;
+          state.editorImages = [];
+          state.editorForm = { number: getNextChapterNumber(nid), title: '', statusNote: 'เกลาคำแล้ว', geminiUrl: '', content: '' };
+          state.view = 'chapter-editor';
+          window.scrollTo(0, 0);
+          render();
+          break;
+        }
+
+        case 'open-edit-chapter': {
+          const nid = target.dataset.novelId;
+          const cid = target.dataset.chapterId;
+          const ch = (state.chaptersByNovel[nid] || []).find(c => c.id === cid);
+          if (!ch) break;
+          state.editorMode = 'edit';
+          state.editorNovelId = nid;
+          state.editorChapterId = cid;
+          state.editorPreview = false;
+          state.editorImages = Object.values(state.chapterImages).filter(img => img.chapterId === cid).map(img => ({ ...img }));
+          state.editorForm = { number: ch.number, title: ch.title || '', statusNote: ch.statusNote || '', geminiUrl: ch.geminiUrl || '', content: ch.content || '' };
+          state.view = 'chapter-editor';
+          window.scrollTo(0, 0);
+          render();
+          break;
+        }
+
+        case 'cancel-chapter-editor':
+          state.selectedNovelId = state.editorNovelId;
+          state.view = state.editorNovelId ? 'novel' : 'library';
+          render();
+          break;
+
+        case 'toggle-editor-preview': state.editorPreview = !state.editorPreview; render(); break;
+        case 'fmt-auto': state.editorForm.content = smartAutoFormatThai(state.editorForm.content); showToast('จัดย่อหน้าอัตโนมัติเรียบร้อย', 'success'); render(); break;
+        case 'fmt-md': state.editorForm.content = stripMarkdown(state.editorForm.content); showToast('ล้างสัญลักษณ์ Markdown เรียบร้อย', 'success'); render(); break;
+        case 'fmt-space': state.editorForm.content = addExtraLineSpacing(state.editorForm.content); showToast('เพิ่มเว้นบรรทัดเรียบร้อย', 'success'); render(); break;
+
+        case 'save-chapter': {
+          const nid = state.editorNovelId;
+          const existing = state.editorMode === 'edit' ? (state.chaptersByNovel[nid] || []).find(c => c.id === state.editorChapterId) : null;
+          const chId = existing ? existing.id : genId('ch');
+          const chObj = {
+            id: chId,
+            novelId: nid,
+            number: Number(state.editorForm.number) || 1,
+            title: (state.editorForm.title || '').trim(),
+            statusNote: (state.editorForm.statusNote || '').trim(),
+            geminiUrl: (state.editorForm.geminiUrl || '').trim(),
+            content: state.editorForm.content || '',
+            isRead: existing ? !!existing.isRead : false,
+            createdAt: existing ? existing.createdAt : Date.now(),
+            updatedAt: Date.now()
+          };
+          for (const img of state.editorImages) {
+            img.novelId = nid;
+            img.chapterId = chId;
+            await saveImage(img, true);
+          }
+          await saveChapter(chObj);
+          state.editorImages = [];
+          state.selectedNovelId = nid;
+          state.view = 'novel';
+          window.scrollTo(0, 0);
+          render();
+          break;
+        }
+
+        case 'open-insert-image':
+          state.insertImageModalOpen = true;
+          state.insertImageTab = 'upload';
+          state.insertImageDraftUrl = '';
+          state.insertImageDraftCaption = '';
+          state.insertImageDraftSize = 'fit';
+          render();
+          break;
+        case 'close-insert-image': state.insertImageModalOpen = false; render(); break;
+        case 'set-img-tab': state.insertImageTab = target.dataset.tab; render(); break;
+
+        case 'confirm-insert-url-img': {
+          const url = (state.insertImageDraftUrl || '').trim();
+          if (!url || !/^https?:\/\//i.test(url)) {
+            showToast('กรุณากรอกลิงก์รูปภาพที่ขึ้นต้นด้วย http:// หรือ https://', 'warning');
+            break;
+          }
+          const id = genId('img');
+          const imgObj = {
+            id,
+            novelId: state.editorNovelId,
+            chapterId: state.editorChapterId || 'draft',
+            src: url,
+            caption: (state.insertImageDraftCaption || '').trim(),
+            size: state.insertImageDraftSize || 'fit',
+            isExternal: true,
+            sizeKB: 0,
+            createdAt: Date.now()
+          };
+          state.editorImages.push(imgObj);
+          state.chapterImages[id] = imgObj;
+          state.insertImageModalOpen = false;
+          insertAtCursor(document.getElementById('ch-content-input'), '[[IMG:' + id + ']]');
+          showToast('แทรกลิงก์รูปภาพเรียบร้อย', 'success');
+          render();
+          break;
+        }
+
+        case 'reinsert-img-tag':
+          insertAtCursor(document.getElementById('ch-content-input'), '[[IMG:' + target.dataset.imgId + ']]');
+          showToast('แทรกแท็กรูปภาพที่เคอร์เซอร์แล้ว', 'info');
+          break;
+
+        case 'remove-editor-img': {
+          const id = target.dataset.imgId;
+          state.editorImages = state.editorImages.filter(x => x.id !== id);
+          state.editorForm.content = (state.editorForm.content || '').replace(new RegExp('\\n?\\[\\[IMG:' + id + '\\]\\]\\n?', 'g'), '\n').trim();
+          await deleteImage(id);
+          showToast('ลบรูปภาพออกจากตอนนี้แล้ว', 'info');
+          render();
+          break;
+        }
+
+        case 'open-lightbox':
+          e.stopPropagation();
+          state.lightbox = { src: target.dataset.src, caption: target.dataset.caption || '' };
+          render();
+          break;
+        case 'close-lightbox': state.lightbox = null; render(); break;
+
+        case 'export-json': exportAllJson(); break;
+        case 'export-novel-txt': exportNovelTxt(target.dataset.novelId); break;
+        case 'trigger-import-json': document.getElementById('import-json-input').click(); break;
+
+        case 'confirm-delete-novel': {
+          const n = getNovelById(target.dataset.novelId);
+          state.confirmModal = {
+            title: 'ยืนยันการลบนิยาย',
+            message: 'ต้องการลบเรื่อง "' + (n ? n.title : '') + '" พร้อมตอนและรูปภาพทั้งหมดใช่หรือไม่?',
+            onConfirm: () => deleteNovel(target.dataset.novelId)
+          };
+          render();
+          break;
+        }
+
+        case 'confirm-delete-chapter': {
+          const nid = target.dataset.novelId;
+          const cid = target.dataset.chapterId;
+          state.confirmModal = {
+            title: 'ยืนยันการลบตอน',
+            message: 'ต้องการลบตอนนี้และรูปภาพประกอบที่ผูกไว้ใช่หรือไม่?',
+            onConfirm: () => deleteChapter(nid, cid)
+          };
+          render();
+          break;
+        }
+
+        case 'cancel-confirm': state.confirmModal = null; render(); break;
+        case 'execute-confirm': {
+          const fn = state.confirmModal?.onConfirm;
+          state.confirmModal = null;
+          render();
+          if (typeof fn === 'function') await fn();
+          break;
+        }
+      }
+    });
+
+    // Import JSON File Listener
+    document.getElementById('import-json-input').addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        if (!Array.isArray(data.novels)) throw new Error('รูปแบบไฟล์ไม่ถูกต้อง');
+        for (const n of data.novels) await saveNovel(n, true);
+        if (Array.isArray(data.chapters)) {
+          for (const ch of data.chapters) await saveChapter(ch, true);
+        }
+        if (Array.isArray(data.chapterImages)) {
+          for (const img of data.chapterImages) await saveImage(img, true);
+        }
+        state.drawerOpen = false;
+        showToast('นำเข้าข้อมูลสำเร็จ ' + data.novels.length + ' เรื่อง', 'success');
+        render();
+      } catch (err) {
+        showToast('นำเข้าข้อมูลไม่สำเร็จ: ' + err.message, 'error');
+      }
+      e.target.value = '';
+    });
+
+    // Keyboard Shortcuts
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        state.lightbox = null;
+        state.insertImageModalOpen = false;
+        state.drawerOpen = false;
+        state.accountModalOpen = false;
+        state.readerSettingsOpen = false;
+        state.novelModalOpen = false;
+        state.confirmModal = null;
+        render();
+      }
+    });
+
+    // Safe Initialization
+    function boot() {
+      try {
+        applyUiTheme();
+        initStorage();
+      } catch (err) {
+        console.error('Fatal boot error:', err);
+        showFatalError(err.message || String(err));
+      }
+    }
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', boot);
+    } else {
+      boot();
+    }
+  </script>
+</body>
+</html>
